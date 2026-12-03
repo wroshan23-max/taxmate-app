@@ -5,6 +5,7 @@ import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './contexts/AuthContext';
 import { SettingsProvider } from './contexts/SettingsContext';
 import App from './App';
+import SeasonalLayer from './components/SeasonalLayer';
 import './index.css';
 import { registerSW } from './lib/pwa';
 
@@ -21,6 +22,7 @@ if (!moving) createRoot(document.getElementById('root')).render(
         <SettingsProvider>
           <App />
         </SettingsProvider>
+        <SeasonalLayer />
         <Toaster
           position="top-right"
           toastOptions={{

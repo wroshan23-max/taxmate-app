@@ -57,3 +57,40 @@
 ::-webkit-scrollbar-track { background: #f1f5f9; }
 ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* ── V92 seasonal decorations ─────────────────────────── */
+@keyframes tm-fall {
+  0%   { transform: translate3d(0, -24px, 0) rotate(0deg); }
+  100% { transform: translate3d(var(--tm-drift, 0px), 105vh, 0) rotate(300deg); }
+}
+.tm-fall { animation-name: tm-fall; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
+@keyframes tm-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.tm-twinkle { animation: tm-twinkle 1.8s ease-in-out infinite; }
+@keyframes tm-sway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+.tm-sway { animation: tm-sway 3.2s ease-in-out infinite; }
+
+/* ── V92 glass tab bar with slowly flowing light colours (TaxMate Books) ── */
+@keyframes tm-flow { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+.tm-glass-tabs {
+  position: relative;
+  background: linear-gradient(110deg, #bae6fd, #ddd6fe, #fbcfe8, #fde68a, #bbf7d0, #bae6fd);
+  background-size: 300% 100%;
+  animation: tm-flow 12s ease-in-out infinite;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 4px 18px -6px rgba(30, 58, 138, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.tm-glass-tabs::before {      /* glass sheen */
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.08) 55%, rgba(255, 255, 255, 0.25) 100%);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.tm-glass-tabs > * { position: relative; }
+.tm-glass-tab { color: #334155; transition: background-color .2s, color .2s, box-shadow .2s; }
+.tm-glass-tab:hover { background: rgba(255, 255, 255, 0.55); color: #0f172a; }
+.tm-glass-tab[aria-selected="true"] {
+  background: linear-gradient(135deg, #1e3a8a, #312e81); color: #fff;
+  box-shadow: 0 4px 12px -2px rgba(30, 58, 138, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+@keyframes tm-greet { 0% { opacity: 0; transform: translate(-50%, 12px); } 8%, 90% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 6px); } }
+.tm-greet { animation: tm-greet 8s ease forwards; }
+@media (prefers-reduced-motion: reduce) { .tm-glass-tabs, .tm-fall, .tm-twinkle, .tm-sway, .tm-greet { animation: none; } }
