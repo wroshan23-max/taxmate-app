@@ -16,7 +16,7 @@ export default function ClientBooks() {
           <div className="flex items-center gap-3"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15"><BookOpen size={24} className="text-gold-400" /></div>
             <div><h1 className="text-xl font-bold">TaxMate Books</h1><p className="text-sm text-primary-100">Record every day — file your tax with one click on 31 March</p></div></div>
           <ul className="mt-4 space-y-1.5 text-sm">
-            {['Cash, bank, card and mobile-wallet accounts with live balances', 'Income, expenses, transfers, assets, investments and loans', 'Business and personal kept separate', 'Attach bills and receipts from your phone', 'Monthly reports and a tax preview', 'Share the year with TaxMate — your return is prepared from it'].map((x) => <li key={x} className="flex gap-2"><Check size={16} className="mt-0.5 flex-shrink-0 text-gold-400" />{x}</li>)}
+            {['Accounts in rupees, won (₩), dollars, dirhams — any currency, with daily exchange rates', 'Money sent home: won sent, rupees received, rate and fee', 'Charts and reports you can customise · budgets and savings goals', 'Repeating entries, a daily reminder and a monthly summary', 'Business and personal kept separate · attach bills from your phone', 'Share the year with TaxMate — your return is prepared from it'].map((x) => <li key={x} className="flex gap-2"><Check size={16} className="mt-0.5 flex-shrink-0 text-gold-400" />{x}</li>)}
           </ul>
           <p className="mt-3 text-xs text-primary-200">දෛනික ආදායම් / වියදම් සටහන් කරන්න — ව්‍යාපාරික හා පුද්ගලික වෙන වෙනම. මාර්තු 31 ට ඔබේ බදු ගොනුව සූදානම්.</p>
         </div>
