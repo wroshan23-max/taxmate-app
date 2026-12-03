@@ -34,7 +34,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     (async () => {
-      const [cl, rt, inv, calc, req, invites, al, sh, docs, msgs, ird, pays, srs, lets, subReq, revReq, adReq, calcPaid, taxChk, taxLate, calls, docsDone, letters, work, taxPaid] = await Promise.all([
+      const [cl, rt, inv, calc, req, invites, al, sh, docs, msgs, ird, pays, srs, lets, subReq, revReq, adReq, calcPaid, taxChk, taxLate, calls, docsDone, letters, work, taxPaid, bk] = await Promise.all([
         supabase.from('clients').select('id, full_name, tin, email, created_at, profile_id, source, reviewed_at, registered_at, contact_name, contact_relation, registration').is('archived_at', null).order('created_at', { ascending: false }),
         supabase.from('tax_returns').select('id, year, status, due_date, client_id, clients(full_name)').order('due_date'),
         supabase.from('invoices').select('id, invoice_no, status, total_amount, issue_date, due_date, paid_date, client_snapshot, clients(full_name)'),
@@ -66,8 +66,12 @@ export default function Dashboard() {
         supabase.from('work_items').select('id, title, due_date, assignee, priority, clients(full_name)').neq('stage', 'done').lte('due_date', new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10)).order('due_date').limit(200),
         // V71: clients who marked their Y/A tax as paid — check the receipt
         supabase.from('tax_balance_payments').select('id, client_id, year, paid_amount, paid_on, receipt_doc_id, updated_at, clients(full_name)').eq('paid_by_role', 'client').is('checked_at', null).order('updated_at', { ascending: false }).limit(200),
+        // V91: nightly backup health (full admins can read it)
+        Promise.all([supabase.from('backups').select('status, started_at, finished_at, error').order('started_at', { ascending: false }).limit(1), supabase.from('app_settings').select('value').eq('key', 'backup').maybeSingle()]),
       ]);
+      const [bkLast, bkCfg] = bk;
       setD({
+        backup: { last: bkLast.data?.[0] ?? null, readable: !bkLast.error, enabled: bkCfg.data?.value?.enabled !== false },
         clients: cl.data ?? [], returns: rt.data ?? [], invoices: inv.data ?? [], calcs: calc.data ?? [],
         requests: req.data ?? [], pays: pays.data ?? [], srs: srs.data ?? [], lets: lets.data ?? [], subReq: subReq.data ?? [], revReq: revReq.data ?? [], adReq: adReq.data ?? [], calcPaid: calcPaid.data ?? [], taxChk: taxChk.data ?? [], taxLate: taxLate.data ?? [], calls: calls.data ?? [], docsDone: docsDone.data ?? [], letters: letters.data ?? [], work: work.data ?? [], taxPaid: taxPaid.data ?? [], ird: Array.isArray(ird.data) ? ird.data : [], docs: docs.data ?? [], msgs: msgs.data ?? [], assets: al.data ?? [], sheets: sh.data ?? [], invites: (invites.data ?? []).filter(i => new Date(i.expires_at) > new Date()),
       });
@@ -98,7 +102,17 @@ export default function Dashboard() {
       .filter(g => !g.items.some(x => x.reminded_at && x.reminded_at > weekAgo));
     const svcName = { iit: 'IIT', tin: 'TIN', company: 'Company tax', vat: 'VAT', apit: 'APIT', ramis: 'RAMIS', bookkeeping: 'Bookkeeping', fs: 'Financial statements', payroll: 'Payroll', consult: 'Consultation', digital: 'Digital bookkeeping', other: 'Other' };
     const colomboToday = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+    // V91: no successful automatic backup in the last 30 hours → red alert (only for admins who can read backups)
+    const bkAlert = (() => {
+      const b = d.backup;
+      if (!b?.readable || !b.enabled) return [];
+      const okRecent = b.last && ['ok', 'partial'].includes(b.last.status) && Date.now() - Date.parse(b.last.started_at) < 30 * 3600e3;
+      if (okRecent || b.last?.status === 'running') return [];
+      return [{ key: 'backup', icon: AlertTriangle, tone: 'red', to: '/admin/settings?tab=storage', when: b.last?.started_at,
+        text: b.last?.status === 'error' ? `Last automatic backup failed: ${b.last.error || 'unknown error'} — open Settings → File storage` : `No automatic backup since ${b.last ? fmtDate(b.last.started_at) : 'ever'} — check OneDrive in Settings → File storage` }];
+    })();
     const attention = [
+      ...bkAlert,
       ...d.taxPaid.map(x => ({ key: `tbp${x.id}`, icon: CreditCard, tone: 'green', to: `/admin/clients/${x.client_id}?tab=calculations`, when: x.updated_at,
         text: `${x.clients?.full_name ?? 'Client'} paid the Y/A ${x.year} tax — ${fmtRs(x.paid_amount)}${x.receipt_doc_id ? '' : ' (no receipt yet)'}. Check & confirm` })),
       ...d.work.filter(x => !x.assignee || x.assignee === user?.id).map(x => ({ key: `wk${x.id}`, icon: KanbanSquare, tone: x.due_date < colomboToday ? 'red' : 'amber', to: `/admin/work?task=${x.id}`, when: x.due_date,
