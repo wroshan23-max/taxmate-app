@@ -224,8 +224,8 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       )}
 
       {/* Tabs */}
-      <div className="flex gap-1 overflow-x-auto rounded-xl bg-gray-100 p-1">
-        {TABS.map(([k, l, I]) => <button key={k} type="button" onClick={() => setTab(k)} className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${tab === k ? 'bg-white text-primary-800 shadow-sm' : 'text-gray-600'}`}><I size={13} /> {l}</button>)}
+      <div className="tm-glass-tabs flex gap-1 overflow-x-auto rounded-2xl p-1.5" role="tablist" aria-label="TaxMate Books">
+        {TABS.map(([k, l, I]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className="tm-glass-tab flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"><I size={14} /> {l}</button>)}
       </div>
 
       {tab === 'entries' && (
