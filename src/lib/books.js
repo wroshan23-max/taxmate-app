@@ -5,9 +5,13 @@
 //    asset (out = bought, in = sold) · investment (out = invested, in = withdrawn) · loan (in = borrowed, out = repaid)
 //  Year of assessment: 1 April – 31 March. At year end the client shares the Y/A (locks it) and TaxMate
 //  imports it into the Monthly Income & Business sheet and the Statement of Assets & Liabilities.
+//  V89: every account has a currency (KRW, USD, AED …). An entry keeps its own amount, the rate (Rs. per 1 unit)
+//  and the rupee amount (amount_lkr) — every total for tax is in rupees; balances are in the account's currency.
+//  A transfer can cross currencies (amount sent, to_amount received, fee charged to the sending account).
 // ═══════════════════════════════════════════════════════════════════════════
 import { supabase } from './supabase';
 import { amountNum } from './numParse';
+import { lkrOf, feeLkr, rateOf } from './booksFx';
 
 const num = (v) => amountNum(v);
 export const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -67,6 +71,7 @@ export const CATEGORIES = [
   { key: 'training', kind: 'expense', scope: 'business', en: 'Training & books', si: 'පුහුණු', emoji: '🎓', sheet: 'exTraining', fallback: 'bizOtherExp' },
   { key: 'licences', kind: 'expense', scope: 'business', en: 'Licences & trade fees', si: 'බලපත්‍ර ගාස්තු', emoji: '📜', sheet: 'bizOtherExp' },
   { key: 'other_biz_exp', kind: 'expense', scope: 'business', en: 'Other business expenses', si: 'වෙනත් ව්‍යාපාරික වියදම්', emoji: '🧾', sheet: 'bizOtherExp' },
+  { key: 'transfer_fee', kind: 'expense', scope: 'any', en: 'Transfer / remittance fees', si: 'මුදල් යැවීමේ ගාස්තු', emoji: '💸', bizSheet: 'exBank', fallback: 'bizOtherExp', auto: true },
   // expenses — personal (not deductible, except the ones marked tax)
   { key: 'household', kind: 'expense', scope: 'personal', en: 'Household & groceries', si: 'ගෘහ / සිල්ලර', emoji: '🛍️' },
   { key: 'food', kind: 'expense', scope: 'personal', en: 'Food & eating out', si: 'ආහාර', emoji: '🍛' },
@@ -104,6 +109,8 @@ export const CATEGORIES = [
   { key: 'other_loan', kind: 'loan', scope: 'any', en: 'Other loan', si: 'වෙනත් ණය', emoji: '📄', al: 'Other' },
   // transfers
   { key: 'transfer', kind: 'transfer', scope: 'any', en: 'Between my accounts', si: 'මගේ ගිණුම් අතර', emoji: '🔁' },
+  { key: 'remittance', kind: 'transfer', scope: 'any', en: 'Send money home (to Sri Lanka)', si: 'ලංකාවට මුදල් යැවීම', emoji: '🇱🇰', remit: true },
+  { key: 'currency_exchange', kind: 'transfer', scope: 'any', en: 'Currency exchange', si: 'මුදල් හුවමාරුව', emoji: '💱' },
   { key: 'drawings', kind: 'transfer', scope: 'any', en: 'Business → personal (drawings)', si: 'ව්‍යාපාරයෙන් පුද්ගලිකව ගත්', emoji: '🏠' },
   { key: 'capital_in', kind: 'transfer', scope: 'any', en: 'Personal → business (capital)', si: 'ව්‍යාපාරයට දැමූ ප්‍රාග්ධනය', emoji: '🏪' },
 ];
@@ -111,7 +118,7 @@ const CAT = Object.fromEntries(CATEGORIES.map((c) => [c.key, c]));
 /** custom = books_settings.data.categories: [{ key: 'c_xxxx', en, kind, scope }] */
 export const catOf = (key, custom = []) => CAT[key] || custom.find((c) => c.key === key) || { key, en: key, kind: 'expense', scope: 'any', emoji: '•' };
 export const categoriesFor = (kind, scope, custom = []) => [...CATEGORIES, ...custom.map((c) => ({ ...c, emoji: c.emoji || '🏷️', custom: true }))]
-  .filter((c) => c.kind === kind && (c.scope === 'any' || !scope || c.scope === scope));
+  .filter((c) => c.kind === kind && !c.auto && (c.scope === 'any' || !scope || c.scope === scope));
 export const newCustomKey = () => `c_${rid()}`;
 export const defaultCategory = (kind, scope) => ({ income: scope === 'personal' ? 'salary' : 'sales', expense: scope === 'personal' ? 'household' : 'purchases', transfer: 'transfer', asset: 'equipment', investment: 'fixed_deposit', loan: 'bank_loan' }[kind]);
 
@@ -128,10 +135,14 @@ export function yearList(entries = []) {
 }
 
 // ─── Money movement of an entry for one account ──────────
-/** + money in / − money out for this account */
+/** + money in / − money out for this account, in the account's own currency */
 export function effect(e, accountId) {
   const a = num(e.amount);
-  if (e.kind === 'transfer') return e.account_id === accountId ? -a : e.to_account_id === accountId ? a : 0;
+  if (e.kind === 'transfer') {
+    if (e.account_id === accountId) return -(a + num(e.fee));
+    if (e.to_account_id === accountId) return e.to_amount != null && e.to_amount !== '' ? num(e.to_amount) : a;
+    return 0;
+  }
   if (e.account_id !== accountId) return 0;
   return (e.direction === 'in' || e.kind === 'income') ? a : -a;
 }
@@ -152,17 +163,19 @@ export function balances(accounts, entries, upTo) {
 }
 
 // ─── Year summary (reports, tax preview, year-end share) ─
-export function summarize(ya, accounts, entries, custom = []) {
+export function summarize(ya, accounts, entries, custom = [], fx = null) {
   const yr = entries.filter((e) => e.ya === ya);
   const z = () => Array(12).fill(0);
   const byCat = {};          // `${kind}|${scope}|${category}` → { kind, scope, category, total, months[12], tax }
   const add = (e) => {
     const k = `${e.kind}|${e.scope}|${e.category}|${e.kind === 'income' || e.kind === 'expense' || e.kind === 'transfer' ? '' : e.direction}`;
     const row = (byCat[k] ||= { kind: e.kind, scope: e.scope, category: e.category, direction: e.kind === 'income' || e.kind === 'expense' || e.kind === 'transfer' ? null : e.direction, total: 0, months: z(), tax: 0, count: 0 });
-    const a = num(e.amount), i = monthIdx(e.entry_date);
-    row.total += a; row.months[i] += a; row.tax += num(e.tax_deducted); row.count += 1;
+    const a = lkrOf(e), i = monthIdx(e.entry_date);
+    row.total += a; row.months[i] += a; row.tax += r2(num(e.tax_deducted) * (Number(e.fx_rate) || 1)); row.count += 1;
   };
   yr.forEach(add);
+  // transfer fees are spending (in rupees)
+  yr.filter((e) => e.kind === 'transfer' && num(e.fee) > 0).forEach((e) => add({ ...e, kind: 'expense', direction: 'out', category: 'transfer_fee', amount_lkr: feeLkr(e), tax_deducted: 0 }));
   const rows = Object.values(byCat).map((x) => ({ ...x, total: r2(x.total), months: x.months.map(r2), tax: r2(x.tax), cat: catOf(x.category, custom) }));
   const sum = (f) => r2(rows.filter(f).reduce((s, x) => s + x.total, 0));
   const t = {
@@ -183,20 +196,35 @@ export function summarize(ya, accounts, entries, custom = []) {
   });
   const open = balances(accounts, entries, prevDay(yaStart(ya)));
   const close = balances(accounts, entries, yaEnd(ya));
-  const acc = accounts.map((a) => ({ id: a.id, name: a.name, kind: a.kind, scope: a.scope, bank: a.bank, acno: a.acno, archived: a.archived, open: open[a.id], close: close[a.id] }));
+  const endRate = (a) => (curOf(a) === 'LKR' ? 1 : rateOf(fx, curOf(a), yaEnd(ya)));
+  const acc = accounts.map((a) => ({ id: a.id, name: a.name, kind: a.kind, scope: a.scope, bank: a.bank, acno: a.acno, archived: a.archived, currency: curOf(a),
+    open: open[a.id], close: close[a.id], rate: endRate(a), closeLkr: endRate(a) ? r2(close[a.id] * endRate(a)) : null }));
+  // money sent home (transfers marked remittance, or any foreign → LKR transfer)
+  const remit = yr.filter((e) => isRemit(e, accounts));
+  t.remitSent = r2(remit.reduce((s, e) => s + lkrOf(e), 0));
+  t.remitFees = r2(remit.reduce((s, e) => s + feeLkr(e), 0));
+  t.foreignIncome = r2(yr.filter((e) => e.kind === 'income' && e.currency && e.currency !== 'LKR').reduce((s, e) => s + lkrOf(e), 0));
   // tax preview: what goes to the return
   const taxLines = [];
   for (const x of rows) {
     if (x.kind === 'income' && x.cat.tax) taxLines.push({ label: x.cat.en, tax: x.cat.tax, amount: x.total, deducted: x.tax, scope: x.scope });
     if (x.kind === 'expense' && x.cat.ret) taxLines.push({ label: x.cat.en, tax: x.cat.tax, amount: x.total, scope: x.scope });
   }
-  return { ya, rows, t, monthly, accounts: acc, taxLines, count: yr.length, first: yr.reduce((m, e) => (!m || e.entry_date < m ? e.entry_date : m), null), last: yr.reduce((m, e) => (!m || e.entry_date > m ? e.entry_date : m), null) };
+  return { ya, rows, t, monthly, accounts: acc, taxLines, remitCount: remit.length, count: yr.length, first: yr.reduce((m, e) => (!m || e.entry_date < m ? e.entry_date : m), null), last: yr.reduce((m, e) => (!m || e.entry_date > m ? e.entry_date : m), null) };
+}
+export const curOf = (a) => a?.currency || 'LKR';
+/** Money sent home: the remittance category, or a transfer from a foreign-currency account into a rupee account */
+export function isRemit(e, accounts) {
+  if (e.kind !== 'transfer') return false;
+  if (e.category === 'remittance') return true;
+  const from = accounts.find((a) => a.id === e.account_id), to = accounts.find((a) => a.id === e.to_account_id);
+  return curOf(from) !== 'LKR' && curOf(to) === 'LKR';
 }
 export const prevDay = (iso) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 
 /** Small JSON kept with the shared year (TaxMate sees what the client saw) */
 export function shareSnapshot(s) {
-  return { v: 1, ya: s.ya, t: s.t, count: s.count, accounts: s.accounts.map((a) => ({ name: a.name, kind: a.kind, scope: a.scope, open: a.open, close: a.close })),
+  return { v: 2, ya: s.ya, t: s.t, count: s.count, accounts: s.accounts.map((a) => ({ name: a.name, kind: a.kind, scope: a.scope, currency: a.currency, open: a.open, close: a.close, rate: a.rate, closeLkr: a.closeLkr })),
     rows: s.rows.map((x) => ({ kind: x.kind, scope: x.scope, category: x.category, label: x.cat.en, direction: x.direction, total: x.total, tax: x.tax })), at: new Date().toISOString() };
 }
 
@@ -210,11 +238,12 @@ export function toIncomeSheet(ya, entries, { bizMode = false, custom = [] } = {}
   const put = (key, i, a) => { (rows[key] ||= Array(12).fill(0))[i] += a; };
   for (const e of entries) {
     if (e.ya !== ya) continue;
-    const c = catOf(e.category, custom), i = monthIdx(e.entry_date), a = num(e.amount);
+    const c = catOf(e.category, custom), i = monthIdx(e.entry_date), a = lkrOf(e);
+    if (e.kind === 'transfer' && e.scope === 'business' && num(e.fee) > 0) put(bizMode ? 'exBank' : 'bizOtherExp', i, feeLkr(e));
     if (e.kind === 'income') {
       const key = c.sheet ?? (c.custom ? (e.scope === 'business' ? 'bizOtherIncome' : 'otherIncome') : null);
       if (key) put(key, i, a);
-      if (num(e.tax_deducted)) put(c.wht || 'whtOther', i, num(e.tax_deducted));
+      if (num(e.tax_deducted)) put(c.wht || 'whtOther', i, r2(num(e.tax_deducted) * (Number(e.fx_rate) || 1)));
     } else if (e.kind === 'expense' && e.scope === 'business') {
       let key = c.sheet ?? c.bizSheet ?? (c.custom ? 'bizOtherExp' : null);
       if (!key) key = 'bizOtherExp';
@@ -224,30 +253,38 @@ export function toIncomeSheet(ya, entries, { bizMode = false, custom = [] } = {}
   }
   const out = Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, v.map((x) => (x ? String(r2(x)) : ''))]));
   if (entries.some((e) => e.ya === ya && e.kind === 'expense' && e.scope === 'personal' && catOf(e.category, custom).ret)) notes.push('Donations, solar panel and tax instalments are not on the Monthly Income sheet — enter them in the IIT Return (see Books → Tax preview).');
+  if (entries.some((e) => e.ya === ya && e.currency && e.currency !== 'LKR')) notes.push('Foreign-currency entries were converted to rupees at the rate on each entry.');
   return { rows: out, keys: Object.keys(out), notes };
 }
 
 // ─── Into the Statement of Assets & Liabilities ──────────
 /** Rows for the A&L sections from balances at 31 March and the year's asset / investment / loan entries. */
-export function toAssetStatement(ya, accounts, entries, custom = []) {
+export function toAssetStatement(ya, accounts, entries, custom = [], fx = null) {
   const end = yaEnd(ya);
   const close = balances(accounts, entries, end);
   const row = (o) => ({ _id: rid(), _books: true, ...o });
+  // a foreign-currency balance → the A&L's own currency fields (V79): cur, rate, fx_value; value in rupees
+  const fxRow = (cur, native, base) => {
+    if (cur === 'LKR') return { ...base, value: String(r2(native)) };
+    const rate = rateOf(fx, cur, end);
+    return { ...base, cur, rate: rate ? String(rate) : '', fx_value: String(r2(native)), value: rate ? String(r2(native * rate)) : '' };
+  };
   const deposits = accounts.filter((a) => (a.kind === 'bank' || a.kind === 'mobile') && !(a.archived && !close[a.id]))
-    .map((a) => row({ bank: a.bank || a.name, type: a.kind === 'mobile' ? 'Other' : 'Savings', acno: a.acno || '', invested: '', interest: '', value: String(r2(close[a.id])) }));
-  const cashTotal = r2(accounts.filter((a) => a.kind === 'cash').reduce((s, a) => s + close[a.id], 0));
-  const cash = cashTotal ? [row({ note: 'Cash in hand (TaxMate Books)', value: String(cashTotal) })] : [];
+    .map((a) => row(fxRow(curOf(a), close[a.id], { bank: a.bank || a.name, type: a.kind === 'mobile' ? 'Other' : 'Savings', acno: a.acno || '', invested: '', interest: '' })));
+  const cashBy = {};
+  for (const a of accounts.filter((x) => x.kind === 'cash')) cashBy[curOf(a)] = r2((cashBy[curOf(a)] || 0) + close[a.id]);
+  const cash = Object.entries(cashBy).filter(([, v]) => v).map(([cur, v]) => row(fxRow(cur, v, { note: `Cash in hand${cur === 'LKR' ? '' : ` (${cur})`} (TaxMate Books)` })));
   const yr = entries.filter((e) => e.ya === ya);
   const desc = (e) => [catOf(e.category, custom).en, e.party, e.description].filter(Boolean).join(' — ').slice(0, 120);
-  const acquired = yr.filter((e) => e.kind === 'asset' && e.direction === 'out').map((e) => row({ description: desc(e), date: e.entry_date, mode: 'Purchased', value: String(r2(num(e.amount))), source: accounts.find((a) => a.id === e.account_id)?.name || '' }));
-  const disposed = yr.filter((e) => e.kind === 'asset' && e.direction === 'in').map((e) => row({ description: desc(e), date: e.entry_date, mode: 'Sale', value: String(r2(num(e.amount))) }));
+  const acquired = yr.filter((e) => e.kind === 'asset' && e.direction === 'out').map((e) => row({ description: desc(e), date: e.entry_date, mode: 'Purchased', value: String(r2(lkrOf(e))), source: accounts.find((a) => a.id === e.account_id)?.name || '' }));
+  const disposed = yr.filter((e) => e.kind === 'asset' && e.direction === 'in').map((e) => row({ description: desc(e), date: e.entry_date, mode: 'Sale', value: String(r2(lkrOf(e))) }));
   // loans: borrowed − repaid (all years up to 31 March), by category + lender
   const loanMap = {};
   for (const e of entries) {
     if (e.kind !== 'loan' || e.entry_date > end) continue;
     const k = `${e.category}|${(e.party || '').trim().toLowerCase()}`;
     const L = (loanMap[k] ||= { category: e.category, lender: (e.party || '').trim(), bal: 0 });
-    L.bal += e.direction === 'in' ? num(e.amount) : -num(e.amount);
+    L.bal += e.direction === 'in' ? lkrOf(e) : -lkrOf(e);
   }
   const liabilities = Object.values(loanMap).filter((L) => r2(L.bal) > 0).map((L) => row({ type: catOf(L.category, custom).al || 'Other', lender: L.lender || catOf(L.category, custom).en, purpose: '', value: String(r2(L.bal)) }));
   // investments held: invested − withdrawn, by category + party
@@ -256,7 +293,7 @@ export function toAssetStatement(ya, accounts, entries, custom = []) {
     if (e.kind !== 'investment' || e.entry_date > end) continue;
     const k = `${e.category}|${(e.party || '').trim().toLowerCase()}`;
     const I = (invMap[k] ||= { category: e.category, party: (e.party || '').trim(), bal: 0 });
-    I.bal += e.direction === 'out' ? num(e.amount) : -num(e.amount);
+    I.bal += e.direction === 'out' ? lkrOf(e) : -lkrOf(e);
   }
   const inv = Object.values(invMap).filter((I) => r2(I.bal) > 0);
   const fd = inv.filter((I) => catOf(I.category, custom).al === 'deposits').map((I) => row({ bank: I.party || 'Fixed deposit', type: 'Fixed deposit', acno: '', invested: String(r2(I.bal)), interest: '', value: String(r2(I.bal)) }));
@@ -279,32 +316,39 @@ export function mergeAssetStatement(data = {}, add) {
 // ─── Storage ─────────────────────────────────────────────
 const notSetUp = (e) => /books_|schema cache|does not exist/.test(e?.message || '');
 const fail = (e) => { throw new Error(notSetUp(e) ? 'Run the V88 script (TaxMate Books) in Supabase first.' : /row-level/.test(e?.message || '') ? 'TaxMate Books is not switched on (or the year is locked).' : e.message); };
-const ACC_COLS = 'id, client_id, name, kind, scope, bank, acno, opening_balance, opening_date, archived, sort, created_at';
-const ENT_COLS = 'id, client_id, ya, entry_date, kind, direction, amount, account_id, to_account_id, scope, category, party, description, ref_no, tax_deducted, doc_id, source, created_at, updated_at';
+const ACC_COLS = 'id, client_id, name, kind, scope, currency, bank, acno, opening_balance, opening_date, archived, sort, created_at';
+const ENT_COLS = 'id, client_id, ya, entry_date, kind, direction, amount, currency, fx_rate, amount_lkr, to_amount, to_currency, fee, recurring_id, account_id, to_account_id, scope, category, party, description, ref_no, tax_deducted, doc_id, source, created_at, updated_at';
+const ACC_COLS_V88 = ACC_COLS.replace(' currency,', '');
+const ENT_COLS_V88 = ENT_COLS.replace(' currency, fx_rate, amount_lkr, to_amount, to_currency, fee, recurring_id,', '');
+let v89 = true;   // false until the V89 script has run (the columns are missing) — Books still works in rupees
+const noV89 = (e) => /column .*(currency|fx_rate|amount_lkr|to_amount|fee|recurring_id)/.test(e?.message || '');
 
 export async function loadBooks(clientId) {
-  const [a, y, s] = await Promise.all([
-    supabase.from('books_accounts').select(ACC_COLS).eq('client_id', clientId).order('sort').order('created_at'),
+  let [a, y, s] = await Promise.all([
+    supabase.from('books_accounts').select(v89 ? ACC_COLS : ACC_COLS_V88).eq('client_id', clientId).order('sort').order('created_at'),
     supabase.from('books_years').select('*').eq('client_id', clientId),
     supabase.from('books_settings').select('data').eq('client_id', clientId).maybeSingle(),
   ]);
+  if (a.error && noV89(a.error)) { v89 = false; a = await supabase.from('books_accounts').select(ACC_COLS_V88).eq('client_id', clientId).order('sort').order('created_at'); }
   if (a.error) { if (notSetUp(a.error)) return { missing: true, accounts: [], entries: [], years: [], settings: {} }; fail(a.error); }
   // entries in pages of 1000 (PostgREST limit)
   const entries = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from('books_entries').select(ENT_COLS).eq('client_id', clientId).order('entry_date').order('created_at').range(from, from + 999);
+    const { data, error } = await supabase.from('books_entries').select(v89 ? ENT_COLS : ENT_COLS_V88).eq('client_id', clientId).order('entry_date').order('created_at').range(from, from + 999);
     if (error) fail(error);
     entries.push(...(data || []));
     if (!data || data.length < 1000) break;
   }
-  return { accounts: a.data || [], entries, years: y.data || [], settings: s.data?.data || {} };
+  return { accounts: a.data || [], entries, years: y.data || [], settings: s.data?.data || {}, v89 };
 }
 export async function saveBookAccount(clientId, acc) {
   const row = { client_id: clientId, name: String(acc.name || '').trim().slice(0, 60), kind: acc.kind || 'cash', scope: acc.scope || 'business',
     bank: acc.bank || null, acno: acc.acno || null, opening_balance: r2(num(acc.opening_balance)), opening_date: acc.opening_date || null, archived: !!acc.archived, sort: acc.sort ?? 0 };
   if (!row.name) throw new Error('Give the account a name');
+  if (v89) row.currency = acc.currency || 'LKR';
+  else if (acc.currency && acc.currency !== 'LKR') throw new Error('Run the V89 script (multi-currency) in Supabase first.');
   const q = acc.id ? supabase.from('books_accounts').update(row).eq('id', acc.id) : supabase.from('books_accounts').insert(row);
-  const { data, error } = await q.select(ACC_COLS).single();
+  const { data, error } = await q.select(v89 ? ACC_COLS : ACC_COLS_V88).single();
   if (error) fail(error);
   return data;
 }
@@ -320,8 +364,15 @@ export async function saveEntry(clientId, e) {
   const row = { client_id: clientId, entry_date: e.entry_date, kind: e.kind, direction: e.direction || (e.kind === 'income' ? 'in' : 'out'), amount, account_id: e.account_id,
     to_account_id: e.kind === 'transfer' ? e.to_account_id : null, scope: e.scope, category: e.category, party: e.party || null, description: e.description || null,
     ref_no: e.ref_no || null, tax_deducted: e.kind === 'income' ? r2(num(e.tax_deducted)) : 0, doc_id: e.doc_id || null, source: e.source || 'manual' };
+  if (v89) {
+    // the database takes the currency from the account; rate = Rs. per 1 unit (blank → the day's rate)
+    row.fx_rate = num(e.fx_rate) > 0 ? Number(num(e.fx_rate).toFixed(8)) : null;
+    row.to_amount = e.kind === 'transfer' && num(e.to_amount) > 0 ? r2(num(e.to_amount)) : null;
+    row.fee = e.kind === 'transfer' ? r2(num(e.fee)) : 0;
+    row.recurring_id = e.recurring_id || null;
+  }
   const q = e.id ? supabase.from('books_entries').update(row).eq('id', e.id) : supabase.from('books_entries').insert(row);
-  const { data, error } = await q.select(ENT_COLS).single();
+  const { data, error } = await q.select(v89 ? ENT_COLS : ENT_COLS_V88).single();
   if (error) fail(error);
   return data;
 }
@@ -342,4 +393,14 @@ export const YEAR_STATUS = {
   reviewed: { en: 'Checked by TaxMate', cls: 'bg-emerald-100 text-emerald-800' },
 };
 export const fm = (n) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-LK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+/** Money sent home + rates, for the remittance tracker */
+export function remitStats(entries, accounts, from, to) {
+  const list = entries.filter((e) => e.entry_date >= from && e.entry_date <= to && isRemit(e, accounts));
+  const sent = {}; let lkr = 0, fees = 0;
+  for (const e of list) { sent[e.currency || 'LKR'] = r2((sent[e.currency || 'LKR'] || 0) + num(e.amount)); lkr += lkrOf(e); fees += feeLkr(e); }
+  // average rate per currency, weighted by amount sent
+  const avg = {};
+  for (const c of Object.keys(sent)) { const ls = list.filter((e) => (e.currency || 'LKR') === c); const amt = ls.reduce((s, e) => s + num(e.amount), 0); avg[c] = amt ? ls.reduce((s, e) => s + lkrOf(e), 0) / amt : null; }
+  return { list, count: list.length, sent, lkr: r2(lkr), fees: r2(fees), avg };
+}
 export const rs = (n) => `Rs. ${(Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
