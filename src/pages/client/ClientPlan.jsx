@@ -3,7 +3,7 @@ import { Link, useLocation, useOutletContext } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Crown, Check, Loader2, Clock, X, Receipt, MessageCircle } from 'lucide-react';
 import { supabase, fmtRs, fmtDate } from '../../lib/supabase';
-import { myPlans, requestPlan, cancelPlanRequest, planStyle, rsPlan, myAddons, requestAddon, cancelAddonRequest, addonEmoji } from '../../lib/plans';
+import { myPlans, requestPlan, cancelPlanRequest, planStyle, rsPlan, myAddons, requestAddon, requestAddonCycle, cancelAddonRequest, addonEmoji } from '../../lib/plans';
 import { FIRM } from '../../lib/iitStatement';
 import { waNumber } from '../../lib/share';
 import { useAuth } from '../../contexts/AuthContext';
@@ -23,6 +23,7 @@ export default function ClientPlan() {
   const [busy, setBusy] = useState(false);
   const [ad, setAd] = useState(null);          // add-on services
   const [pickAd, setPickAd] = useState(null);
+  const [cycle, setCycle] = useState('monthly');   // V88: monthly / annual add-on
 
   const load = async () => {
     try { setD(await myPlans()); } catch (e) { toast.error(e.message); setD({ plans: [], current: null, request: null }); }
@@ -123,24 +124,25 @@ export default function ClientPlan() {
               const mine = ad.mine.find(m => m.addon_key === a.key && m.status !== 'requested');
               const asked = ad.mine.find(m => m.addon_key === a.key && m.status === 'requested');
               const inPlan = a.key === 'payroll' && ad.payroll?.plan;
-              const link = a.key === 'payroll' ? '/client/payroll' : null;
+              const link = a.key === 'payroll' ? '/client/payroll' : a.key === 'books' ? '/client/books' : null;   // V88
               return (
                 <div key={a.key} className={`card p-5 flex flex-col gap-3 ${mine || inPlan ? 'ring-2 ring-emerald-200' : ''}`}>
                   <div className="flex items-start gap-3">
                     <div className="text-3xl">{addonEmoji(a.key)}</div>
                     <div className="flex-1"><div className="font-bold text-gray-800">{a.name}</div><div className="text-xs text-gray-500">{a.tagline}</div></div>
-                    {!inPlan && <div className="text-right"><div className="font-black text-primary-800">{rsPlan(mine?.price ?? a.price)}</div><div className="text-[10px] text-gray-400">/ month</div></div>}
+                    {!inPlan && <div className="text-right"><div className="font-black text-primary-800">{rsPlan(mine?.price ?? a.price)}</div><div className="text-[10px] text-gray-400">/ {mine?.billing_cycle === 'annual' ? 'year' : 'month'}</div>
+                      {!mine && Number(a.annual_price) > 0 && <div className="text-[10px] font-semibold text-emerald-700">or {rsPlan(a.annual_price)} / year{Number(a.price) > 0 && Number(a.annual_price) < Number(a.price) * 12 ? ` · save ${Math.round((1 - Number(a.annual_price) / (Number(a.price) * 12)) * 100)}%` : ''}</div>}</div>}
                   </div>
                   <ul className="space-y-1 text-sm flex-1">{(a.features ?? []).map((x, i) => <li key={i} className="flex gap-2"><Check size={15} className="text-emerald-600 flex-shrink-0 mt-0.5" /><span>{x}</span></li>)}</ul>
                   {inPlan ? (
                     <div className="flex items-center gap-2 flex-wrap"><span className="text-sm font-semibold text-emerald-700">✓ Included in your {ad.payroll.plan} plan</span>{link && <Link to={link} className="ml-auto btn-secondary text-xs py-1.5">Open {a.name.split(' ')[0]} →</Link>}</div>
                   ) : mine ? (
-                    <div className="flex items-center gap-2 flex-wrap"><span className="text-sm font-semibold text-emerald-700">{mine.status === 'paused' ? '⏸ Paused' : `✓ Active since ${fmtDate(mine.start_date)}`}</span>{link && mine.status === 'active' && <Link to={link} className="ml-auto btn-secondary text-xs py-1.5">Open {a.name.split(' ')[0]} →</Link>}</div>
+                    <div className="flex items-center gap-2 flex-wrap"><span className="text-sm font-semibold text-emerald-700">{mine.status === 'paused' ? '⏸ Paused' : mine.status === 'trial' ? `🎁 Free trial${mine.trial_ends ? ` until ${fmtDate(mine.trial_ends)}` : ''}` : `✓ Active since ${fmtDate(mine.start_date)}`}</span>{link && ['active', 'trial'].includes(mine.status) && <Link to={link} className="ml-auto btn-secondary text-xs py-1.5">Open {a.name.split(' ')[0]} →</Link>}</div>
                   ) : asked ? (
                     <div className="flex items-center gap-2 flex-wrap text-sm"><Clock size={15} className="text-amber-600" /><span className="text-amber-800">Requested on {fmtDate(asked.created_at)} — TaxMate will confirm.</span>
                       <button onClick={async () => { try { await cancelAddonRequest(a.key); load(); } catch (e) { toast.error(e.message); } }} className="ml-auto text-xs text-gray-500 hover:text-red-600">Cancel request</button></div>
                   ) : (
-                    <button onClick={() => { setPickAd(a); setNote(''); }} className="btn-primary w-full justify-center">Request {a.name}</button>
+                    <button onClick={() => { setPickAd(a); setNote(''); setCycle('monthly'); }} className="btn-primary w-full justify-center">{Number(a.trial_days) > 0 ? `Start ${a.trial_days}-day free trial` : `Request ${a.name}`}</button>
                   )}
                 </div>
               );
@@ -152,10 +154,15 @@ export default function ClientPlan() {
       {pickAd && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center p-4" onClick={() => setPickAd(null)}>
           <div className="bg-white rounded-2xl w-full max-w-md p-5 space-y-3" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center gap-2"><div className="text-2xl">{addonEmoji(pickAd.key)}</div><div className="font-bold text-lg flex-1">{pickAd.name} · {rsPlan(pickAd.price)}/month</div><button onClick={() => setPickAd(null)} className="p-1"><X size={18} /></button></div>
-            <p className="text-sm text-gray-600">TaxMate will confirm and add it to your monthly invoice. You can stop it any time.</p>
+            <div className="flex items-center gap-2"><div className="text-2xl">{addonEmoji(pickAd.key)}</div><div className="font-bold text-lg flex-1">{pickAd.name} · {rsPlan(cycle === 'annual' ? pickAd.annual_price : pickAd.price)}/{cycle === 'annual' ? 'year' : 'month'}</div><button onClick={() => setPickAd(null)} className="p-1"><X size={18} /></button></div>
+            {Number(pickAd.annual_price) > 0 && (
+              <div className="grid grid-cols-2 gap-2">
+                {[['monthly', `${rsPlan(pickAd.price)} / month`], ['annual', `${rsPlan(pickAd.annual_price)} / year`]].map(([k, l]) => <button key={k} type="button" onClick={() => setCycle(k)} className={`rounded-xl border-2 px-3 py-2 text-left text-sm ${cycle === k ? 'border-primary-500 bg-primary-50 font-bold' : 'border-gray-200'}`}>{k === 'annual' ? 'Pay yearly' : 'Pay monthly'}<span className="block text-xs font-normal text-gray-500">{l}{k === 'annual' && Number(pickAd.price) > 0 && Number(pickAd.annual_price) < Number(pickAd.price) * 12 ? ` · save ${Math.round((1 - Number(pickAd.annual_price) / (Number(pickAd.price) * 12)) * 100)}%` : ''}</span></button>)}
+              </div>
+            )}
+            <p className="text-sm text-gray-600">{Number(pickAd.trial_days) > 0 ? `Starts with a ${pickAd.trial_days}-day free trial when TaxMate confirms. After that it is invoiced ${cycle === 'annual' ? 'yearly' : 'monthly'}. You can stop it any time.` : 'TaxMate will confirm and add it to your monthly invoice. You can stop it any time.'}</p>
             <textarea className="input text-sm resize-none" rows={2} maxLength={500} placeholder={pickAd.key === 'payroll' ? 'How many staff do you have? (optional)' : 'Anything we should know? (optional)'} value={note} onChange={e => setNote(e.target.value)} />
-            <button disabled={busy} onClick={async () => { setBusy(true); try { await requestAddon(pickAd.key, note); toast.success(`Request sent — TaxMate will confirm ${pickAd.name}`); setPickAd(null); setNote(''); load(); } catch (e) { toast.error(e.message); } setBusy(false); }}
+            <button disabled={busy} onClick={async () => { setBusy(true); try { if (Number(pickAd.annual_price) > 0) await requestAddonCycle(pickAd.key, cycle, note); else await requestAddon(pickAd.key, note); toast.success(`Request sent — TaxMate will confirm ${pickAd.name}`); setPickAd(null); setNote(''); load(); } catch (e) { toast.error(e.message); } setBusy(false); }}
               className="btn-primary w-full justify-center">{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} Send request</button>
           </div>
         </div>
