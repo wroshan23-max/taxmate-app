@@ -8,7 +8,7 @@ import { useAuth } from '../contexts/AuthContext';
 import {
   LayoutDashboard, Calculator, FileText, Receipt,
   LogOut, Menu, X, User, Bell, Megaphone, Landmark, Percent, Wallet, CalendarDays, Gift, FolderLock, MessageCircle, ShieldCheck,
-  Zap, CalendarCheck, Globe, Crown, Hash, Users, Eye, ListTree, UsersRound, Package, Store,
+  Zap, CalendarCheck, Globe, Crown, Hash, Users, Eye, ListTree, UsersRound, Package, Store, BookOpen,
 } from 'lucide-react';
 import { websiteUrl } from '../lib/firm';
 import NotificationBell from './NotificationBell';
@@ -23,6 +23,7 @@ const nav = [
   { to: '/client/calculations', icon: Calculator, label: 'My Calculations' },
   { to: '/client/quick-tax', icon: Zap, label: 'Quick Tax Check', feature: 'quick_tax' },
   { to: '/client/tax-calculator', icon: Percent, label: 'Tax Calculator', feature: 'tax_calculator' },
+  { to: '/client/books', icon: BookOpen, label: 'TaxMate Books', feature: 'books_menu' },   // V88
   { to: '/client/income', icon: Wallet, label: 'Monthly Income', feature: 'income_sheets' },
   { to: '/client/business', icon: Store, label: 'Business Accounts', feature: 'business_accounts' },
   { to: '/client/calendar', icon: CalendarDays, label: 'Tax Calendar', feature: 'tax_calendar' },
@@ -64,7 +65,7 @@ export default function ClientLayout() {
   // V64: VAT Invoice menu — when the business has (or had) the add-on
   const [vatOn, setVatOn] = useState(false);
   useEffect(() => { if (profile?.id) supabase.rpc('vi_my_workspaces').then(({ data }) => setVatOn((data || []).some(w => w.role === 'owner' && w.status !== 'none'))); }, [profile?.id]);
-  const feats = { ...features, activity_codes: features.activity_codes ?? features.ird_codes, payroll: payrollOn, family: members.length > 0, vat: vatOn };
+  const feats = { ...features, activity_codes: features.activity_codes ?? features.ird_codes, payroll: payrollOn, family: members.length > 0, vat: vatOn, books_menu: !!(features.books || features.books_data) };
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   const unread = useUnreadMessages('client', features.messages !== false);

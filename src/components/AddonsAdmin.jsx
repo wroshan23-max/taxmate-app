@@ -33,10 +33,16 @@ export default function AddonsAdmin({ client, userId, onChange }) {
     await upd(r.id, { status: 'active', start_date: todayISO(), next_bill_date: todayISO(), auto_invoice: auto, created_by: userId });
     if (auto && Number(r.price) > 0) await billAddonNow(r);
   }, auto ? `${r.addon_name} is active — first invoice created` : `${r.addon_name} is active — bill it manually`);
+  // V88: approve a request as a free trial (add-ons with trial days) — billing starts when the trial ends
+  const approveTrial = (r) => run(async () => {
+    const days = Number(catalog.find(x => x.key === r.addon_key)?.trial_days) || 0;
+    const ends = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+    await upd(r.id, { status: 'trial', start_date: todayISO(), trial_ends: ends, next_bill_date: ends, auto_invoice: true, created_by: userId });
+  }, `${r.addon_name} — free trial started`);
   const start = () => run(async () => {
     const a = catalog.find(x => x.key === f.key); if (!a) throw new Error('Choose a service');
-    // V64: VAT Invoice can be monthly or annual, and can start as a free trial
-    const trial = a.key === 'vat_invoice' && f.trial;
+    // V64: VAT Invoice can be monthly or annual, and can start as a free trial · V88: any add-on with trial days (TaxMate Books)
+    const trial = Number(a.trial_days) > 0 && f.trial;
     const trialEnds = trial ? new Date(Date.now() + (Number(a.trial_days) || 14) * 86400000).toISOString().slice(0, 10) : null;
     const { data, error } = await supabase.from('service_addons').insert({
       client_id: client.id, addon_key: a.key, addon_name: a.name, price: Number(f.price) || 0, status: trial ? 'trial' : 'active',
@@ -69,6 +75,7 @@ export default function AddonsAdmin({ client, userId, onChange }) {
                 onBlur={e => { const v = Number(e.target.value.replace(/[^\d.]/g, '')) || 0; if (v !== Number(r.price)) run(() => upd(r.id, { price: v })); }} /></label>
               <button disabled={busy} onClick={() => approve(r, true)} className="btn-primary text-xs py-1"><Check size={13} /> Approve (auto {r.billing_cycle === 'annual' ? 'yearly' : 'monthly'} invoice)</button>
               <button disabled={busy} onClick={() => approve(r, false)} className="btn-secondary text-xs py-1">Approve (I invoice manually)</button>
+              {Number(catalog.find(x => x.key === r.addon_key)?.trial_days) > 0 && <button disabled={busy} onClick={() => approveTrial(r)} className="btn-secondary text-xs py-1">🎁 Start free trial ({catalog.find(x => x.key === r.addon_key)?.trial_days} days)</button>}
               <button disabled={busy} onClick={() => run(() => upd(r.id, { status: 'cancelled', cancelled_at: new Date().toISOString() }), 'Request declined')} className="text-xs text-gray-500 hover:text-red-600">Decline</button>
             </div>
           </div>
@@ -120,7 +127,7 @@ export default function AddonsAdmin({ client, userId, onChange }) {
               {f.key === 'vat_invoice' && (
                 <label className="text-[11px] font-semibold text-gray-500">Billing<select className="input mt-0.5 py-1 text-xs" value={f.cycle} onChange={e => { const a = catalog.find(x => x.key === f.key); setF({ ...f, cycle: e.target.value, price: e.target.value === 'annual' ? (a?.annual_price ?? f.price) : (a?.price ?? f.price) }); }}><option value="monthly">Monthly</option><option value="annual">Annual</option></select></label>
               )}
-              {f.key === 'vat_invoice' && <label className="text-xs inline-flex items-center gap-1.5 pb-1.5"><input type="checkbox" checked={!!f.trial} onChange={e => setF({ ...f, trial: e.target.checked })} /> Free trial ({catalog.find(x => x.key === 'vat_invoice')?.trial_days || 14} days)</label>}
+              {Number(catalog.find(x => x.key === f.key)?.trial_days) > 0 && <label className="text-xs inline-flex items-center gap-1.5 pb-1.5"><input type="checkbox" checked={!!f.trial} onChange={e => setF({ ...f, trial: e.target.checked })} /> Free trial ({catalog.find(x => x.key === f.key)?.trial_days} days)</label>}
               <label className="text-[11px] font-semibold text-gray-500">Price / {f.cycle === 'annual' ? 'year' : 'month'} (Rs.)<input className="input mt-0.5 py-1 text-xs text-right" inputMode="decimal" value={f.price} onChange={e => setF({ ...f, price: e.target.value.replace(/[^\d.]/g, '') })} /></label>
               <label className="text-[11px] font-semibold text-gray-500">Start / first invoice<input type="date" className="input mt-0.5 py-1 text-xs" value={f.start} onChange={e => setF({ ...f, start: e.target.value })} /></label>
               <label className="text-xs inline-flex items-center gap-1.5 pb-1.5"><input type="checkbox" checked={f.auto} onChange={e => setF({ ...f, auto: e.target.checked })} /> Auto {f.cycle === 'annual' ? 'yearly' : 'monthly'} invoice</label>
