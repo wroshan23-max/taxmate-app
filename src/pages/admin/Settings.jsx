@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { payhereStatus } from '../../lib/payments';
 import { TwoFactorCard, PinCard } from '../../components/TwoFactor';
 import toast from 'react-hot-toast';
-import { Crown, Cloud, Package } from 'lucide-react';
+import { Crown, Cloud, Package, Sparkles } from 'lucide-react';
 import { loadPlans, savePlans, DEFAULT_PLANS, planStyle, loadAddons, saveAddons, addonEmoji } from '../../lib/plans';
 import { DEFAULT_CALC_SETTINGS } from '../../lib/calcCredits';
 import { Building2, Receipt, Landmark, Users, UserCog, Save, Plus, Trash2, ArrowUp, ArrowDown, RotateCcw, ShieldCheck, Shield, UserX, XCircle, RefreshCw, AlertTriangle, MonitorSmartphone, Calculator as CalcIcon, CreditCard, ExternalLink, Mail, Send, Play } from 'lucide-react';
@@ -19,6 +19,7 @@ import ChangePassword from '../../components/ChangePassword';
 import StorageSettings from '../../components/StorageSettings';
 import { PushSettingsCard } from '../../components/PushNotifications';
 import PackagesSettings from '../../components/PackagesSettings';
+import ThemesSettings from '../../components/ThemesSettings';
 
 const TABS = [
   ['firm', Building2, 'Firm Profile'],
@@ -31,6 +32,7 @@ const TABS = [
   ['packages', Package, 'Packages'],
   ['storage', Cloud, 'File storage'],
   ['email', Mail, 'Email reminders'],
+  ['themes', Sparkles, 'Themes'],
   ['me', UserCog, 'My Account'],
 ];
 
@@ -61,6 +63,7 @@ export default function Settings() {
       {tab === 'packages' && <PackagesSettings />}
       {tab === 'storage' && <StorageSettings />}
       {tab === 'email' && <EmailTab />}
+      {tab === 'themes' && <ThemesSettings />}
       {tab === 'me' && <MyAccountTab />}
     </div>
   );
