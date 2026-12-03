@@ -1,16 +1,23 @@
 // V88 — TaxMate Books: the client's daily bookkeeping (client portal and TaxMate admin)
+// V89: Home (streak, insights, budgets, goals, money sent home), reports with charts the client customises,
+//      Plan (budgets, goals, repeating entries, reminders), accounts in any currency.
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   BookOpen, Plus, Minus, ArrowLeftRight, MoreHorizontal, Loader2, Search, Wallet, BarChart3, Landmark, Send, Lock, Unlock, CheckCircle2,
-  Paperclip, Pencil, Archive, Download, FileSpreadsheet, Info, AlertTriangle, X, Check,
+  Paperclip, Pencil, Archive, Download, FileSpreadsheet, Info, AlertTriangle, X, Check, Home, Target,
 } from 'lucide-react';
 import EntryForm, { MoneyBox } from './EntryForm';
+import BooksHome from './BooksHome';
+import BooksReports from './BooksReports';
+import BooksPlan from './BooksPlan';
 import {
   KINDS, SCOPES, ACCOUNT_KINDS, MONTHS, catOf, balances, summarize, shareSnapshot, yearList, currentYA, yaStart, yaEnd, todayISO,
   loadBooks, saveBookAccount, deleteBookAccount, saveBookSettings, shareYear, adminYear, toIncomeSheet, toAssetStatement, mergeAssetStatement,
-  markImported, YEAR_STATUS, fm, r2,
+  markImported, YEAR_STATUS, fm, r2, curOf, isRemit,
 } from '../../lib/books';
+import { loadRates, money, curInfo, CURRENCY_CODES, rateOf, lkrOf, valueIn } from '../../lib/booksFx';
+import { flows, sumV, nextDate, newId } from '../../lib/booksInsights';
 import { supabase } from '../../lib/supabase';
 import { emptySheet } from '../../lib/incomeSheet';
 import { createStatement } from '../../lib/assets';
@@ -18,6 +25,15 @@ import { downloadXlsx } from '../../lib/xlsx';
 
 const kindTxt = { income: 'text-emerald-700', expense: 'text-rose-700', transfer: 'text-sky-700', asset: 'text-violet-700', investment: 'text-amber-700', loan: 'text-slate-700' };
 const sign = (e) => (e.kind === 'transfer' ? '' : (e.kind === 'income' || e.direction === 'in') ? '+' : '−');
+/** the 3–4 header cards: business view when there is business activity, otherwise income / spending / saved */
+function headerCards(H, scope) {
+  const biz = [['Business income', H.bizIncome], ['Business expenses', H.bizExpense], [H.bizProfit >= 0 ? 'Business profit' : 'Business loss', H.bizProfit, true]];
+  const per = [['Income', H.personalIncome], ['Spending', H.personalExpense], [H.personalIncome >= H.personalExpense ? 'Saved' : 'Overspent', H.personalIncome - H.personalExpense, true]];
+  if (scope === 'business') return biz;
+  if (scope === 'personal' || !(H.bizIncome || H.bizExpense)) return H.remit > 0 ? [...per, ['Sent home 🇱🇰', H.remit]] : per;
+  return [...biz, ['Personal income', H.personalIncome]];
+}
+const urlParam = (k) => { try { return new URLSearchParams(window.location.search).get(k); } catch { return null; } };
 
 /** role 'client' | 'admin'. on = add-on active (client can write). */
 export default function BooksApp({ clientId, client = {}, role = 'client', on = true, userId }) {
@@ -25,7 +41,9 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
   const [db, setDb] = useState(null);
   const [ya, setYa] = useState(currentYA());
   const [scope, setScope] = useState('all');
-  const [tab, setTab] = useState('entries');
+  const [tab, setTab] = useState(() => (['home', 'entries', 'reports', 'plan', 'accounts', 'year'].includes(urlParam('tab')) ? urlParam('tab') : 'home'));
+  const [fx, setFx] = useState(null);
+  const [curPick, setCurPick] = useState(null);
   const [form, setForm] = useState(null);
   const [accForm, setAccForm] = useState(null);
   const [q, setQ] = useState('');
@@ -35,14 +53,36 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
 
   const reload = async () => { try { setDb(await loadBooks(clientId)); } catch (e) { toast.error(e.message); setDb({ accounts: [], entries: [], years: [], settings: {} }); } };
   useEffect(() => { reload(); }, [clientId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // display currency: chosen in Plan (saved) → else a foreign account's currency → LKR
+  const cur = curPick || db?.settings?.display_currency || db?.accounts.find((a) => !a.archived && curOf(a) !== 'LKR')?.currency || 'LKR';
+  const curKey = db ? [...new Set([...db.accounts.map(curOf), cur])].sort().join(',') : '';
+  useEffect(() => {
+    if (!db || db.missing) return undefined;
+    let stop = false;
+    loadRates(curKey.split(','), [yaEnd(ya), todayISO()]).then((r) => { if (!stop) setFx(r); }).catch(() => { if (!stop) setFx({ latest: {}, days: {} }); });
+    return () => { stop = true; };
+  }, [curKey, ya, db?.missing]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ?add=1 (from the daily reminder) opens a new expense
+  useEffect(() => {
+    if (db && !db.missing && urlParam('add') === '1' && db.accounts.some((a) => !a.archived)) setForm(withDefaults({ kind: 'expense' }));
+  }, [db?.missing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const years = useMemo(() => (db ? yearList(db.entries) : [ya]), [db, ya]);
   const yrow = db?.years.find((y) => y.ya === ya);
   const status = yrow?.status || 'open';
   const locked = !admin && (status !== 'open' || !on);
   const custom = useMemo(() => db?.settings?.categories || [], [db]);
-  const S = useMemo(() => (db ? summarize(ya, db.accounts, db.entries, custom) : null), [db, ya, custom]);
+  const S = useMemo(() => (db ? summarize(ya, db.accounts, db.entries, custom, fx) : null), [db, ya, custom, fx]);
   const today = useMemo(() => (db ? balances(db.accounts, db.entries, todayISO()) : {}), [db]);
+  // header cards for the Y/A in the display currency
+  const H = useMemo(() => {
+    if (!db) return null;
+    const fl = flows(db.entries, yaStart(ya), yaEnd(ya), cur, fx);
+    const g = (k, sc) => sumV(fl.filter((x) => x.kind === k && x.e.scope === sc));
+    const h = { bizIncome: g('income', 'business'), bizExpense: g('expense', 'business'), personalIncome: g('income', 'personal'), personalExpense: g('expense', 'personal') };
+    const remit = db.entries.filter((e) => e.ya === ya && isRemit(e, db.accounts));
+    return { ...h, bizProfit: h.bizIncome - h.bizExpense, remit: remit.reduce((s0, e) => s0 + valueIn(e, cur, fx), 0) };
+  }, [db, ya, cur, fx]);
 
   if (!db) return <div className="card p-10 text-center text-gray-400"><Loader2 className="mx-auto animate-spin" /></div>;
   if (db.missing) return <div className="card p-6 text-sm text-amber-800">TaxMate Books is not set up yet (run the V88 script in Supabase).</div>;
@@ -53,36 +93,68 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
     && (!q || `${catOf(e.category, custom).en} ${e.party || ''} ${e.description || ''} ${e.ref_no || ''} ${e.amount}`.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => (b.entry_date.localeCompare(a.entry_date) || String(b.created_at).localeCompare(String(a.created_at))));
   const byDate = list.reduce((m, e) => { (m[e.entry_date] ||= []).push(e); return m; }, {});
-  const t = S.t;
 
   const open = (entry) => {
-    if (!db.accounts.filter((a) => !a.archived).length) { setTab('accounts'); setAccForm({ kind: 'cash', scope: 'business', name: 'Cash in hand' }); return toast('Add an account first (cash or bank)', { icon: 'ℹ️' }); }
-    setForm(entry);
+    if (!db.accounts.filter((a) => !a.archived).length) { setTab('accounts'); setAccForm({ kind: 'cash', scope: 'personal', name: 'Cash in hand' }); return toast('Add an account first (cash or bank)', { icon: 'ℹ️' }); }
+    if (entry.remit) {
+      const live = db.accounts.filter((a) => !a.archived);
+      const from = live.find((a) => curOf(a) !== 'LKR'), to = live.find((a) => curOf(a) === 'LKR' && a.kind === 'bank') || live.find((a) => curOf(a) === 'LKR');
+      if (!from || !to) { setTab('accounts'); return toast('Add your foreign account (e.g. Woori ₩) and your Sri Lankan bank account first', { icon: 'ℹ️' }); }
+      return setForm({ kind: 'transfer', category: 'remittance', scope: 'personal', account_id: from.id, to_account_id: to.id });
+    }
+    setForm(withDefaults(entry));
   };
-  const saved = (row, { again } = {}) => {
+  // a new entry starts with the account (and business / personal) last used for that type
+  function withDefaults(entry) {
+    if (entry.id || entry.account_id) return entry;
+    const live = db.accounts.filter((a) => !a.archived);
+    const last = [...db.entries].filter((e) => e.kind === entry.kind && live.some((a) => a.id === e.account_id) && (!entry.scope || e.scope === entry.scope))
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+    if (last) return { ...entry, account_id: last.account_id, scope: last.scope, ...(entry.kind === 'transfer' ? { to_account_id: last.to_account_id } : {}) };
+    const acc = live.find((a) => !entry.scope || a.scope === entry.scope) || live[0];
+    return acc ? { ...entry, account_id: acc.id, scope: entry.scope || acc.scope } : entry;
+  }
+  const saved = async (row, { again, repeat } = {}) => {
     setDb((d) => ({ ...d, entries: [...d.entries.filter((x) => x.id !== row.id), row] }));
     if (row.ya !== ya) setYa(row.ya);
     toast.success(again ? 'Saved — add the next one' : 'Saved');
     if (!again) setForm(null);
+    try {
+      if (row.recurring_id && (st.recurring || []).some((x) => x.id === row.recurring_id)) {
+        await onSettings({ ...st, recurring: st.recurring.map((x) => (x.id === row.recurring_id ? { ...x, next: nextDate(x, row.entry_date > x.next ? row.entry_date : x.next) } : x)) });
+      } else if (repeat) {
+        const rule = { id: newId(), every: repeat.every, day: Number(row.entry_date.slice(8, 10)), active: true, template: { ...repeat.template, entry_date: undefined } };
+        rule.next = nextDate(rule, row.entry_date);
+        await onSettings({ ...st, recurring: [...(st.recurring || []), rule].slice(-40) });
+        toast.success(`Repeats ${repeat.every === 'week' ? 'weekly' : 'monthly'} — next on ${rule.next}`, { icon: '🔁' });
+      }
+    } catch (e) { toast.error(e.message); }
   };
   const onSettings = async (data) => { await saveBookSettings(clientId, data); setDb((d) => ({ ...d, settings: data })); };
+  const st = db.settings || {};
+  // repeating entries: add from Home (opens the form on the due date) / skip to the next date
+  const openDue = (r) => setForm({ ...r.template, id: undefined, entry_date: r.next, recurring_id: r.id, fx_rate: undefined });
+  const skipDue = async (r) => { try { await onSettings({ ...st, recurring: (st.recurring || []).map((x) => (x.id === r.id ? { ...x, next: nextDate(x, x.next) } : x)) }); toast.success(`Skipped — next ${nextDate(r, r.next)}`); } catch (e) { toast.error(e.message); } };
 
   const exportXlsx = () => {
     const rows = [[{ v: `TaxMate Books — ${client.full_name || ''} — Y/A ${ya}`, s: 't' }], [],
-      ['Date', 'Type', 'Business / Personal', 'Category', 'Account', 'To account', 'Customer / supplier', 'Bill No.', 'Note', 'Money in', 'Money out', 'Tax deducted'].map((v) => ({ v, s: 'h' }))];
+      ['Date', 'Type', 'Business / Personal', 'Category', 'Account', 'To account', 'Customer / supplier', 'Bill No.', 'Note', 'Currency', 'Money in', 'Money out', 'Tax deducted', 'Rate (Rs. per 1)', 'Rupees', 'Received', 'Fee'].map((v) => ({ v, s: 'h' }))];
     for (const e of [...db.entries.filter((x) => x.ya === ya)].sort((a, b) => a.entry_date.localeCompare(b.entry_date))) {
       const inn = e.kind === 'income' || e.direction === 'in';
       rows.push([e.entry_date, KINDS[e.kind].en + (['asset', 'investment', 'loan'].includes(e.kind) ? ` — ${KINDS[e.kind][e.direction]}` : ''), SCOPES[e.scope].en, catOf(e.category, custom).en, accName(e.account_id), e.to_account_id ? accName(e.to_account_id) : '',
-        e.party || '', e.ref_no || '', e.description || '', e.kind !== 'transfer' && inn ? { v: Number(e.amount), s: 'm' } : '', e.kind === 'transfer' || !inn ? { v: Number(e.amount), s: 'm' } : '', Number(e.tax_deducted) ? { v: Number(e.tax_deducted), s: 'm' } : '']);
+        e.party || '', e.ref_no || '', e.description || '', e.currency || 'LKR', e.kind !== 'transfer' && inn ? { v: Number(e.amount), s: 'm' } : '', e.kind === 'transfer' || !inn ? { v: Number(e.amount), s: 'm' } : '', Number(e.tax_deducted) ? { v: Number(e.tax_deducted), s: 'm' } : '',
+        { v: Number(e.fx_rate) || 1, s: 'n' }, { v: lkrOf(e), s: 'm' }, e.kind === 'transfer' && e.to_amount ? `${e.to_currency || ''} ${e.to_amount}` : '', Number(e.fee) ? { v: Number(e.fee), s: 'm' } : '']);
     }
-    const acc = [[{ v: `Accounts — Y/A ${ya}`, s: 't' }], [], ['Account', 'Type', 'Business / Personal', 'Bank', 'Account No.', `Balance ${yaStart(ya)}`, `Balance ${yaEnd(ya)}`].map((v) => ({ v, s: 'h' })),
-      ...S.accounts.map((a) => [a.name, ACCOUNT_KINDS[a.kind]?.en, SCOPES[a.scope].en, a.bank || '', a.acno || '', { v: a.open, s: 'm' }, { v: a.close, s: 'm' }])];
+    const acc = [[{ v: `Accounts — Y/A ${ya}`, s: 't' }], [], ['Account', 'Type', 'Business / Personal', 'Currency', 'Bank', 'Account No.', `Balance ${yaStart(ya)}`, `Balance ${yaEnd(ya)}`, `Rate ${yaEnd(ya)}`, 'Rupees'].map((v) => ({ v, s: 'h' })),
+      ...S.accounts.map((a) => [a.name, ACCOUNT_KINDS[a.kind]?.en, SCOPES[a.scope].en, a.currency, a.bank || '', a.acno || '', { v: a.open, s: 'm' }, { v: a.close, s: 'm' }, a.rate ? { v: a.rate, s: 'n' } : '', a.closeLkr != null ? { v: a.closeLkr, s: 'm' } : ''])];
     const sum = [[{ v: `Summary by category — Y/A ${ya}`, s: 't' }], [], ['Type', 'Business / Personal', 'Category', ...MONTHS, 'Total'].map((v) => ({ v, s: 'h' })),
       ...S.rows.map((x) => [KINDS[x.kind].en + (x.direction ? ` — ${KINDS[x.kind][x.direction]}` : ''), SCOPES[x.scope].en, x.cat.en, ...x.months.map((v) => (v ? { v, s: 'm' } : '')), { v: x.total, s: 'mb' }])];
-    downloadXlsx(`TaxMate_Books_${ya.replace('/', '-')}_${(client.full_name || 'client').replace(/\s+/g, '_')}.xlsx`, [{ name: 'Entries', rows, freeze: 3, widths: [11, 18, 12, 28, 18, 18, 22, 12, 28, 13, 13, 12] }, { name: 'Accounts', rows: acc, widths: [24, 14, 14, 18, 16, 16, 16] }, { name: 'Summary', rows: sum, freeze: 3, widths: [20, 12, 30, ...Array(12).fill(11), 13] }]);
+    downloadXlsx(`TaxMate_Books_${ya.replace('/', '-')}_${(client.full_name || 'client').replace(/\s+/g, '_')}.xlsx`, [{ name: 'Entries', rows, freeze: 3, widths: [11, 18, 12, 28, 18, 18, 22, 12, 28, 8, 13, 13, 12, 12, 13, 14, 10] }, { name: 'Accounts', rows: acc, widths: [24, 14, 14, 8, 18, 16, 16, 16, 12, 14] }, { name: 'Summary', rows: sum, freeze: 3, widths: [20, 12, 30, ...Array(12).fill(11), 13] }]);
   };
 
-  const TABS = [['entries', 'Entries', Wallet], ['reports', 'Reports & tax', BarChart3], ['accounts', 'Accounts', Landmark], ['year', 'Year end', Send]];
+  const TABS = [['home', 'Home', Home], ['entries', 'Entries', Wallet], ['reports', 'Reports', BarChart3], ['plan', 'Plan', Target], ['accounts', 'Accounts', Landmark], ['year', 'Year end', Send]];
+  const tday = todayISO();
+  const fmtC = (v) => money(v, cur, { dp: 0 });
 
   return (
     <div className="space-y-4">
@@ -93,6 +165,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
           <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-white/15"><BookOpen size={22} className="text-gold-400" /></div>
           <div className="min-w-0 flex-1 basis-40"><div className="text-lg font-bold">TaxMate Books</div><div className="hidden text-xs text-primary-100 sm:block">Daily income & expenses — business and personal kept apart · දෛනික ගිණුම්</div></div>
           <select value={ya} onChange={(e) => setYa(e.target.value)} className="rounded-lg border-0 bg-white/15 px-2 py-1.5 text-sm font-semibold text-white focus:outline-none [&>option]:text-gray-900">{years.map((y) => <option key={y} value={y}>Y/A {y}</option>)}</select>
+          <select value={cur} onChange={(e) => setCurPick(e.target.value)} title="Show totals in" className="rounded-lg border-0 bg-white/15 px-2 py-1.5 text-sm font-semibold text-white focus:outline-none [&>option]:text-gray-900">{[...new Set([...db.accounts.map(curOf), 'LKR', cur, ...CURRENCY_CODES])].map((k) => <option key={k} value={k}>{curInfo(k).flag} {k}</option>)}</select>
           <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${YEAR_STATUS[status].cls}`}>{YEAR_STATUS[status].en}</span>
           <button type="button" onClick={exportXlsx} className="flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/20"><FileSpreadsheet size={13} /> Excel</button>
         </div>
@@ -100,8 +173,8 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
           {[['all', 'All'], ['business', '🏪 Business'], ['personal', '🏠 Personal']].map(([k, l]) => <button key={k} type="button" onClick={() => setScope(k)} className={`flex-1 rounded-lg py-1.5 ${scope === k ? 'bg-gold-500 text-primary-900' : 'text-primary-100 hover:bg-white/10'}`}>{l}</button>)}
         </div>
         <div className="relative mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {(scope !== 'personal' ? [['Business income', t.bizIncome], ['Business expenses', t.bizExpense], [t.bizProfit >= 0 ? 'Business profit' : 'Business loss', t.bizProfit, true]] : []).concat(scope !== 'business' ? [['Personal income', t.personalIncome], ['Personal spending', t.personalExpense]] : []).slice(0, 4).map(([l, v, strong]) => (
-            <div key={l} className={`rounded-xl p-2.5 ${strong ? 'bg-white text-primary-900' : 'bg-white/10'}`}><div className={`text-[11px] ${strong ? 'text-gray-500' : 'text-primary-100'}`}>{l} · Y/A {ya}</div><div className="text-base font-black tabular-nums sm:text-lg">{fm(v)}</div></div>
+          {headerCards(H, scope).map(([l, v, strong]) => (
+            <div key={l} className={`rounded-xl p-2.5 ${strong ? 'bg-white text-primary-900' : 'bg-white/10'}`}><div className={`text-[11px] ${strong ? 'text-gray-500' : 'text-primary-100'}`}>{l} · Y/A {ya}</div><div className={`truncate text-base font-black tabular-nums sm:text-lg ${strong && v < 0 ? 'text-red-600' : ''}`}>{fmtC(v)}</div></div>
           ))}
         </div>
       </div>
@@ -112,14 +185,14 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       {/* Quick add */}
       {!locked && (
         <div className="grid grid-cols-4 gap-2">
-          <button type="button" onClick={() => open({ kind: 'income', scope: scope === 'personal' ? 'personal' : 'business' })} className="flex flex-col items-center gap-0.5 rounded-2xl bg-emerald-600 py-3 text-white shadow-sm hover:bg-emerald-700"><Plus size={20} /><span className="text-xs font-bold">Income</span><span className="text-[10px] opacity-80">ආදායම</span></button>
-          <button type="button" onClick={() => open({ kind: 'expense', scope: scope === 'personal' ? 'personal' : 'business' })} className="flex flex-col items-center gap-0.5 rounded-2xl bg-rose-600 py-3 text-white shadow-sm hover:bg-rose-700"><Minus size={20} /><span className="text-xs font-bold">Expense</span><span className="text-[10px] opacity-80">වියදම</span></button>
-          <button type="button" onClick={() => open({ kind: 'transfer' })} className="flex flex-col items-center gap-0.5 rounded-2xl bg-sky-600 py-3 text-white shadow-sm hover:bg-sky-700"><ArrowLeftRight size={20} /><span className="text-xs font-bold">Transfer</span><span className="text-[10px] opacity-80">මාරු</span></button>
+          <button type="button" onClick={() => open({ kind: 'income', scope: scope === 'all' ? undefined : scope })} className="flex flex-col items-center gap-0.5 rounded-2xl bg-emerald-600 py-3 text-white shadow-sm hover:bg-emerald-700"><Plus size={20} /><span className="text-xs font-bold">Income</span><span className="text-[10px] opacity-80">ආදායම</span></button>
+          <button type="button" onClick={() => open({ kind: 'expense', scope: scope === 'all' ? undefined : scope })} className="flex flex-col items-center gap-0.5 rounded-2xl bg-rose-600 py-3 text-white shadow-sm hover:bg-rose-700"><Minus size={20} /><span className="text-xs font-bold">Expense</span><span className="text-[10px] opacity-80">වියදම</span></button>
+          <button type="button" onClick={() => open({ kind: 'transfer' })} className="flex flex-col items-center gap-0.5 rounded-2xl bg-sky-600 py-3 text-white shadow-sm hover:bg-sky-700"><ArrowLeftRight size={20} /><span className="text-xs font-bold">{db.accounts.some((a) => !a.archived && curOf(a) !== 'LKR') ? 'Transfer / home' : 'Transfer'}</span><span className="text-[10px] opacity-80">මාරු</span></button>
           <div className="relative">
             <button type="button" onClick={() => setMore((m) => !m)} className="flex h-full w-full flex-col items-center gap-0.5 rounded-2xl bg-gray-700 py-3 text-white shadow-sm hover:bg-gray-800"><MoreHorizontal size={20} /><span className="text-xs font-bold">More</span><span className="text-[10px] opacity-80">වත්කම් / ණය</span></button>
             {more && (
               <div className="absolute right-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-xl">
-                {['asset', 'investment', 'loan'].map((k) => <button key={k} type="button" onClick={() => { setMore(false); open({ kind: k, scope: scope === 'personal' ? 'personal' : 'business' }); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50">{KINDS[k].emoji} <span><b className="block text-gray-800">{KINDS[k].en}</b><span className="text-[11px] text-gray-500">{KINDS[k].out} / {KINDS[k].in}</span></span></button>)}
+                {['asset', 'investment', 'loan'].map((k) => <button key={k} type="button" onClick={() => { setMore(false); open({ kind: k, scope: scope === 'all' ? undefined : scope }); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50">{KINDS[k].emoji} <span><b className="block text-gray-800">{KINDS[k].en}</b><span className="text-[11px] text-gray-500">{KINDS[k].out} / {KINDS[k].in}</span></span></button>)}
               </div>
             )}
           </div>
@@ -132,7 +205,8 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
           {db.accounts.filter((a) => !a.archived && (scope === 'all' || a.scope === scope)).map((a) => (
             <button key={a.id} type="button" onClick={() => { setTab('entries'); setQ(a.name); }} className="min-w-[9.5rem] flex-shrink-0 rounded-xl border border-gray-100 bg-white p-2.5 text-left shadow-sm hover:border-primary-200">
               <div className="truncate text-[11px] text-gray-500">{ACCOUNT_KINDS[a.kind]?.emoji} {a.name} · {SCOPES[a.scope].en}</div>
-              <div className={`font-black tabular-nums ${today[a.id] < 0 ? 'text-red-600' : 'text-gray-900'}`}>{fm(today[a.id])}</div>
+              <div className={`font-black tabular-nums ${today[a.id] < 0 ? 'text-red-600' : 'text-gray-900'}`}>{money(today[a.id], curOf(a))}</div>
+              {curOf(a) !== 'LKR' && rateOf(fx, curOf(a)) && <div className="text-[10px] text-gray-400">≈ {money(today[a.id] * rateOf(fx, curOf(a)), 'LKR', { dp: 0 })}</div>}
             </button>
           ))}
         </div>
@@ -167,7 +241,9 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
                           <span className="block truncate text-[11px] text-gray-500">{e.kind === 'transfer' ? `${accName(e.account_id)} → ${accName(e.to_account_id)}` : accName(e.account_id)} · <span className={e.scope === 'business' ? 'text-indigo-600' : 'text-teal-600'}>{SCOPES[e.scope].en}</span>{e.description ? ` · ${e.description}` : ''}{Number(e.tax_deducted) ? ` · tax ${fm(e.tax_deducted)}` : ''}</span>
                         </span>
                         {e.doc_id && <Paperclip size={13} className="flex-shrink-0 text-gray-400" />}
-                        <span className={`flex-shrink-0 text-sm font-bold tabular-nums ${kindTxt[e.kind]}`}>{sign(e)}{fm(e.amount)}</span>
+                        <span className={`flex-shrink-0 text-right text-sm font-bold tabular-nums ${kindTxt[e.kind]}`}>{sign(e)}{money(e.amount, e.currency || 'LKR')}
+                          {e.kind === 'transfer' && e.to_currency && e.to_currency !== e.currency ? <span className="block text-[10px] font-semibold text-emerald-700">→ {money(e.to_amount, e.to_currency)}</span>
+                            : (e.currency || 'LKR') !== 'LKR' ? <span className="block text-[10px] font-normal text-gray-400">≈ {money(lkrOf(e), 'LKR', { dp: 0 })}</span> : null}</span>
                       </button>
                     );
                   })}
@@ -179,14 +255,16 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
         </div>
       )}
 
-      {tab === 'reports' && <Reports S={S} scope={scope} />}
-      {tab === 'accounts' && <Accounts db={db} S={S} today={today} locked={!admin && !on} onEdit={setAccForm} />}
-      {tab === 'year' && <YearEnd db={db} S={S} ya={ya} yrow={yrow} admin={admin} on={on} clientId={clientId} client={client} userId={userId} reload={reload} />}
+      {tab === 'home' && <BooksHome db={db} fx={fx} cur={cur} today={tday} locked={locked} admin={admin} onAdd={open} onDue={openDue} onSkipDue={skipDue} onSettings={onSettings} onTab={setTab} />}
+      {tab === 'reports' && <BooksReports db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} onSettings={onSettings} clientName={client.full_name} taxView={<Reports S={S} scope={scope} />} />}
+      {tab === 'plan' && <BooksPlan db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} admin={admin} onSettings={onSettings} onDue={openDue} />}
+      {tab === 'accounts' && <Accounts db={db} S={S} today={today} fx={fx} locked={!admin && !on} onEdit={setAccForm} />}
+      {tab === 'year' && <YearEnd db={db} S={S} fx={fx} ya={ya} yrow={yrow} admin={admin} on={on} clientId={clientId} client={client} userId={userId} reload={reload} />}
 
-      {form && <EntryForm entry={form} accounts={db.accounts} settings={db.settings} onSettings={onSettings} clientId={clientId} role={role} userId={userId}
+      {form && <EntryForm entry={form} accounts={db.accounts} settings={db.settings} onSettings={onSettings} clientId={clientId} role={role} userId={userId} v89={db.v89 !== false}
         locked={!admin && (!on || (form.ya ? (db.years.find((y) => y.ya === form.ya)?.status || 'open') !== 'open' : status !== 'open'))}
         onSaved={saved} onDeleted={(id) => { setDb((d) => ({ ...d, entries: d.entries.filter((x) => x.id !== id) })); setForm(null); toast.success('Deleted'); }} onClose={() => setForm(null)} />}
-      {accForm && <AccountForm acc={accForm} clientId={clientId} onClose={() => setAccForm(null)} onSaved={(row) => { setDb((d) => ({ ...d, accounts: [...d.accounts.filter((a) => a.id !== row.id), row] })); setAccForm(null); toast.success('Account saved'); }}
+      {accForm && <AccountForm acc={accForm} clientId={clientId} hasEntries={!!accForm.id && db.entries.some((e) => e.account_id === accForm.id || e.to_account_id === accForm.id)} v89={db.v89 !== false} onClose={() => setAccForm(null)} onSaved={(row) => { setDb((d) => ({ ...d, accounts: [...d.accounts.filter((a) => a.id !== row.id), row] })); setAccForm(null); toast.success('Account saved'); }}
         onDeleted={(id) => { setDb((d) => ({ ...d, accounts: d.accounts.filter((a) => a.id !== id) })); setAccForm(null); }} />}
     </div>
   );
@@ -201,7 +279,7 @@ function Reports({ S, scope }) {
   return (
     <div className="space-y-4">
       <div className="card overflow-x-auto">
-        <div className="card-header"><BarChart3 size={16} /> Month by month — Y/A {S.ya}</div>
+        <div className="card-header"><BarChart3 size={16} /> Tax year by month — Y/A {S.ya} <span className="text-[11px] font-normal text-gray-500">· in rupees</span></div>
         <table className="w-full min-w-[900px] text-xs">
           <thead><tr className="bg-gray-50 text-gray-500"><th className="sticky left-0 bg-gray-50 px-3 py-2 text-left">Category</th>{MONTHS.map((m) => <th key={m} className="px-2 py-2 text-right">{m}</th>)}<th className="bg-primary-50 px-3 py-2 text-right text-primary-800">Total</th></tr></thead>
           <tbody>
@@ -230,6 +308,8 @@ function Reports({ S, scope }) {
               <div key={i} className="flex justify-between gap-3 border-b border-gray-50 py-1"><span>{x.label}<span className="block text-[11px] text-gray-500">{x.tax}{x.deducted ? ` · tax deducted ${fm(x.deducted)}` : ''}</span></span><span className="tabular-nums">{fm(x.amount)}</span></div>
             ))}
             {t.taxDeducted > 0 && <div className="flex justify-between gap-3 pt-1 font-semibold text-emerald-800"><span>Tax already deducted (APIT / AIT / WHT) — a credit</span><span className="tabular-nums">{fm(t.taxDeducted)}</span></div>}
+            {t.remitSent > 0 && <div className="flex justify-between gap-3 border-t border-gray-100 pt-1.5 text-sky-900"><span>Money sent home through banks (remitted){t.remitFees ? <span className="block text-[11px] text-gray-500">fees {fm(t.remitFees)}</span> : ''}</span><span className="tabular-nums">{fm(t.remitSent)}</span></div>}
+            {t.foreignIncome > 0 && <p className="rounded-lg bg-amber-50 p-2 text-[11px] text-amber-900">Foreign income: if you lived abroad for 183 days or more in the year you may be non-resident, and foreign income may not be taxed in Sri Lanka. Income remitted through a bank also has special treatment. TaxMate checks this for you.</p>}
             {!S.taxLines.length && !t.bizIncome && <p className="text-gray-500">Nothing yet.</p>}
             <p className="pt-2 text-[11px] text-gray-400">A guide only — TaxMate prepares the actual computation (private use, depreciation → capital allowances, reliefs).</p>
           </div>
@@ -237,7 +317,7 @@ function Reports({ S, scope }) {
         <div className="card">
           <div className="card-header"><Landmark size={16} /> Assets & liabilities — 31 March {parseInt(S.ya, 10) + 1}</div>
           <div className="space-y-1 p-4 text-sm">
-            {S.accounts.filter((a) => a.close || a.open).map((a) => <div key={a.id} className="flex justify-between gap-3 border-b border-gray-50 py-1"><span>{ACCOUNT_KINDS[a.kind]?.emoji} {a.name} <span className="text-[11px] text-gray-400">{SCOPES[a.scope].en}</span></span><span className={`tabular-nums ${a.close < 0 ? 'text-red-600' : ''}`}>{fm(a.close)}</span></div>)}
+            {S.accounts.filter((a) => a.close || a.open).map((a) => <div key={a.id} className="flex justify-between gap-3 border-b border-gray-50 py-1"><span>{ACCOUNT_KINDS[a.kind]?.emoji} {a.name} <span className="text-[11px] text-gray-400">{SCOPES[a.scope].en}</span></span><span className={`text-right tabular-nums ${a.close < 0 ? 'text-red-600' : ''}`}>{money(a.close, a.currency)}{a.currency !== 'LKR' && <span className="block text-[10px] text-gray-400">{a.closeLkr != null ? `≈ ${money(a.closeLkr, 'LKR', { dp: 0 })} @ ${a.rate}` : 'rate needed'}</span>}</span></div>)}
             {[['Assets bought', t.assetsBought], ['Assets sold', t.assetsSold], ['Invested', t.invested], ['Withdrawn from investments', t.withdrawn], ['Borrowed', t.borrowed], ['Loans repaid', t.repaid], ['Drawings (business → personal)', t.drawings], ['Capital put into the business', t.capitalIn]].filter(([, v]) => v).map(([l, v]) => <div key={l} className="flex justify-between gap-3 py-0.5 text-gray-600"><span>{l} during the year</span><span className="tabular-nums">{fm(v)}</span></div>)}
             <p className="pt-2 text-[11px] text-gray-400">These go to your Statement of Assets &amp; Liabilities when you share the year with TaxMate.</p>
           </div>
@@ -248,7 +328,7 @@ function Reports({ S, scope }) {
 }
 
 // ─── Accounts ────────────────────────────────────────────
-function Accounts({ db, S, today, locked, onEdit }) {
+function Accounts({ db, S, today, fx, locked, onEdit }) {
   return (
     <div className="card">
       <div className="card-header"><Landmark size={16} /> Accounts
@@ -256,15 +336,15 @@ function Accounts({ db, S, today, locked, onEdit }) {
       </div>
       <div className="divide-y divide-gray-50">
         {!db.accounts.length && <div className="space-y-3 p-6 text-center text-sm text-gray-500"><p>Add the places where your money is: cash, bank accounts, cards, eZ Cash / mCash. Mark each <b>Business</b> or <b>Personal</b>.</p>
-          {!locked && <div className="flex flex-wrap justify-center gap-2">{[['Cash in hand — business', 'cash', 'business'], ['Business bank account', 'bank', 'business'], ['Personal savings', 'bank', 'personal'], ['Cash at home', 'cash', 'personal']].map(([n, k, s]) => <button key={n} type="button" onClick={() => onEdit({ name: n, kind: k, scope: s })} className="btn-secondary text-xs">{ACCOUNT_KINDS[k].emoji} {n}</button>)}</div>}</div>}
+          {!locked && <div className="flex flex-wrap justify-center gap-2">{[['Cash in hand — business', 'cash', 'business', 'LKR'], ['Business bank account', 'bank', 'business', 'LKR'], ['Personal savings', 'bank', 'personal', 'LKR'], ['Cash at home', 'cash', 'personal', 'LKR'], ['Korean bank account (₩)', 'bank', 'personal', 'KRW'], ['Cash — won (₩)', 'cash', 'personal', 'KRW']].map(([n, k, s, c]) => <button key={n} type="button" onClick={() => onEdit({ name: n.replace(/ \(₩\)$/, ''), kind: k, scope: s, currency: c })} className="btn-secondary text-xs">{c !== 'LKR' ? '🇰🇷' : ACCOUNT_KINDS[k].emoji} {n}</button>)}</div>}</div>}
         {db.accounts.map((a) => {
           const s = S.accounts.find((x) => x.id === a.id);
           return (
             <div key={a.id} className={`flex items-center gap-3 px-4 py-3 ${a.archived ? 'opacity-50' : ''}`}>
               <span className="text-2xl">{ACCOUNT_KINDS[a.kind]?.emoji}</span>
               <div className="min-w-0 flex-1"><div className="font-semibold text-gray-800">{a.name}{a.archived && <span className="ml-1.5 rounded bg-gray-100 px-1 text-[10px]">archived</span>}</div>
-                <div className="text-[11px] text-gray-500">{ACCOUNT_KINDS[a.kind]?.en} · <span className={a.scope === 'business' ? 'text-indigo-600' : 'text-teal-600'}>{SCOPES[a.scope].en}</span>{a.bank ? ` · ${a.bank}` : ''}{a.acno ? ` · ${a.acno}` : ''} · Y/A {S.ya}: {fm(s?.open)} → {fm(s?.close)}</div></div>
-              <div className="text-right"><div className={`font-black tabular-nums ${today[a.id] < 0 ? 'text-red-600' : 'text-gray-900'}`}>{fm(today[a.id])}</div><div className="text-[10px] text-gray-400">today</div></div>
+                <div className="text-[11px] text-gray-500">{curInfo(curOf(a)).flag} {curOf(a)} · {ACCOUNT_KINDS[a.kind]?.en} · <span className={a.scope === 'business' ? 'text-indigo-600' : 'text-teal-600'}>{SCOPES[a.scope].en}</span>{a.bank ? ` · ${a.bank}` : ''}{a.acno ? ` · ${a.acno}` : ''} · Y/A {S.ya}: {fm(s?.open)} → {fm(s?.close)}</div></div>
+              <div className="text-right"><div className={`font-black tabular-nums ${today[a.id] < 0 ? 'text-red-600' : 'text-gray-900'}`}>{money(today[a.id], curOf(a))}</div><div className="text-[10px] text-gray-400">{curOf(a) !== 'LKR' && rateOf(fx, curOf(a)) ? `≈ ${money(today[a.id] * rateOf(fx, curOf(a)), 'LKR', { dp: 0 })}` : 'today'}</div></div>
               {!locked && <button type="button" onClick={() => onEdit({ ...a, opening_balance: String(a.opening_balance ?? '') })} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-primary-700" aria-label="Edit"><Pencil size={14} /></button>}
             </div>
           );
@@ -274,8 +354,8 @@ function Accounts({ db, S, today, locked, onEdit }) {
   );
 }
 
-function AccountForm({ acc, clientId, onClose, onSaved, onDeleted }) {
-  const [f, setF] = useState({ kind: 'cash', scope: 'business', name: '', bank: '', acno: '', opening_balance: '', opening_date: '', archived: false, ...acc });
+function AccountForm({ acc, clientId, onClose, onSaved, onDeleted, hasEntries, v89 }) {
+  const [f, setF] = useState({ kind: 'cash', scope: 'business', currency: 'LKR', name: '', bank: '', acno: '', opening_balance: '', opening_date: '', archived: false, ...acc });
   const [busy, setBusy] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
   const save = async () => { setBusy(true); try { onSaved(await saveBookAccount(clientId, f)); } catch (e) { toast.error(e.message); } setBusy(false); };
@@ -286,12 +366,18 @@ function AccountForm({ acc, clientId, onClose, onSaved, onDeleted }) {
         <div className="flex items-center gap-2"><Landmark size={18} className="text-primary-700" /><div className="flex-1 font-bold text-primary-900">{f.id ? 'Edit account' : 'New account'}</div><button type="button" onClick={onClose} className="p-1 text-gray-400"><X size={18} /></button></div>
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">{Object.entries(ACCOUNT_KINDS).map(([k, v]) => <button key={k} type="button" onClick={() => set({ kind: k })} className={`rounded-xl border-2 px-1 py-2 text-[11px] font-semibold ${f.kind === k ? 'border-primary-500 bg-primary-50' : 'border-gray-200 text-gray-600'}`}><span className="block text-lg">{v.emoji}</span>{v.en}</button>)}</div>
         <div className="grid grid-cols-2 gap-2">{Object.entries(SCOPES).map(([k, s]) => <button key={k} type="button" onClick={() => set({ scope: k })} className={`rounded-xl border-2 px-3 py-2 text-sm font-semibold ${f.scope === k ? (k === 'business' ? 'border-indigo-500 bg-indigo-50' : 'border-teal-500 bg-teal-50') : 'border-gray-200 text-gray-500'}`}>{s.emoji} {s.en}</button>)}</div>
-        <label className="block text-xs font-semibold text-gray-600">Name<input className="input mt-1" maxLength={60} value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. BOC current account" autoFocus /></label>
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <label className="block text-xs font-semibold text-gray-600">Name<input className="input mt-1" maxLength={60} value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. BOC savings / Woori bank" autoFocus /></label>
+          <label className="block text-xs font-semibold text-gray-600">Currency
+            <select className="input mt-1 w-auto text-sm" value={f.currency || 'LKR'} disabled={hasEntries || !v89} onChange={(e) => set({ currency: e.target.value })}>{CURRENCY_CODES.map((k) => <option key={k} value={k}>{curInfo(k).flag} {k}</option>)}</select></label>
+        </div>
+        {hasEntries && <p className="-mt-1 text-[11px] text-gray-400">The currency cannot change once an account has entries.</p>}
+        {!v89 && <p className="-mt-1 text-[11px] text-amber-700">Other currencies need the V89 script in Supabase.</p>}
         {(f.kind === 'bank' || f.kind === 'card' || f.kind === 'mobile') && <div className="grid grid-cols-2 gap-2">
           <label className="text-xs font-semibold text-gray-600">{f.kind === 'mobile' ? 'Provider' : 'Bank'}<input className="input mt-1 text-sm" maxLength={60} value={f.bank || ''} onChange={(e) => set({ bank: e.target.value })} placeholder={f.kind === 'mobile' ? 'eZ Cash' : 'Bank of Ceylon'} /></label>
           <label className="text-xs font-semibold text-gray-600">Account No.<input className="input mt-1 text-sm" maxLength={40} value={f.acno || ''} onChange={(e) => set({ acno: e.target.value })} /></label></div>}
         <div className="grid grid-cols-2 gap-2">
-          <label className="text-xs font-semibold text-gray-600">Opening balance<div className="mt-1"><MoneyBox value={f.opening_balance} onChange={(v) => set({ opening_balance: v })} /></div></label>
+          <label className="text-xs font-semibold text-gray-600">Opening balance<div className="mt-1"><MoneyBox cur={f.currency || 'LKR'} value={f.opening_balance} onChange={(v) => set({ opening_balance: v })} /></div></label>
           <label className="text-xs font-semibold text-gray-600">On date <span className="font-normal text-gray-400">(optional)</span><input type="date" className="input mt-1 text-sm" value={f.opening_date || ''} onChange={(e) => set({ opening_date: e.target.value })} /></label>
         </div>
         <p className="text-[11px] text-gray-500">The balance when you start using Books — e.g. the bank balance on 1 April. {f.kind === 'card' ? 'For a credit card, enter what you owe as a minus figure.' : ''}</p>
@@ -303,7 +389,7 @@ function AccountForm({ acc, clientId, onClose, onSaved, onDeleted }) {
 }
 
 // ─── Year end: share with TaxMate / TaxMate imports ──────
-function YearEnd({ db, S, ya, yrow, admin, on, clientId, client, userId, reload }) {
+function YearEnd({ db, S, fx, ya, yrow, admin, on, clientId, client, userId, reload }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const status = yrow?.status || 'open';
@@ -332,7 +418,9 @@ function YearEnd({ db, S, ya, yrow, admin, on, clientId, client, userId, reload 
   }, 'Monthly Income & Business sheet filled from Books');
   const importAL = () => run(async () => {
     let { data: st } = await supabase.from('asset_statements').select('*').eq('client_id', clientId).eq('year', ya).maybeSingle();
-    const add = toAssetStatement(ya, db.accounts, db.entries, db.settings?.categories || []);
+    const add = toAssetStatement(ya, db.accounts, db.entries, db.settings?.categories || [], fx);
+    const noRate = S.accounts.filter((a) => a.currency !== 'LKR' && !a.rate && a.close);
+    if (noRate.length) throw new Error(`No exchange rate for ${noRate.map((a) => a.currency).join(', ')} on ${yaEnd(ya)} — rates load from the fx-rates function`);
     const n = Object.values(add).reduce((s, r) => s + r.length, 0);
     if (!n) throw new Error('Nothing to add to the A&L for this year');
     if (!window.confirm(`Add ${n} line(s) from Books to the Y/A ${ya} Statement of Assets & Liabilities?\n\nBank balances, cash, investments, loans and assets bought / sold. Lines added from Books before are replaced; the client's own lines stay.`)) return;
