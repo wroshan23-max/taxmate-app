@@ -16,6 +16,7 @@ import AssetStatementsAdmin from '../../components/AssetStatementsAdmin';
 import IncomeSheetsAdmin from '../../components/IncomeSheetsAdmin';
 import BizAccountsAdmin from '../../components/business/BizAccountsAdmin';
 import BooksApp from '../../components/books/BooksApp';   // V88
+import { PaymentReceivedModal, PaymentCell } from '../../components/InvoicePayment';   // V93
 import { PORTAL_FEATURES } from './Settings';
 import { invoiceMessage } from '../../lib/share';
 import ContactPersonFields, { contactPatch } from '../../components/ContactPersonFields';
@@ -56,6 +57,7 @@ export default function ClientDetail() {
   const [calculations, setCalculations] = useState([]);
   const [returns, setReturns] = useState([]);
   const [invoices, setInvoices] = useState([]);
+  const [payDlg, setPayDlg] = useState(null);   // V93: payment received { inv, mode }
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   // V60: pin + labels
@@ -475,13 +477,14 @@ export default function ClientDetail() {
           ) : (
             <div className="divide-y divide-gray-50">
               {invoices.map(inv => (
-                <div key={inv.id} className="flex items-center gap-3 px-5 py-3">
-                  <div className="flex-1">
+                <div key={inv.id} className="flex flex-wrap items-center gap-2 px-5 py-3 sm:gap-3">
+                  <div className="min-w-[10rem] flex-1">
                     <div className="text-sm font-semibold">{inv.invoice_no}</div>
                     <div className="text-xs text-gray-400">{fmtDate(inv.issue_date)} · Due: {fmtDate(inv.due_date)}</div>
                   </div>
                   <div className="text-sm font-bold text-primary-700 mr-3">{fmtRs(inv.total_amount)}</div>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-gray-100 text-gray-700">{STATUS_LABEL[inv.status] ?? inv.status}</span>
+                  {inv.status !== 'paid' && <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-gray-100 text-gray-700">{STATUS_LABEL[inv.status] ?? inv.status}</span>}
+                  <PaymentCell inv={inv} onOpen={(x, mode) => setPayDlg({ inv: x, mode })} />
                   <button onClick={() => printInvoice(inv.id)} className="btn-secondary text-xs py-1 px-2.5"><Printer size={13} /> Print</button>
                   <SendMenu
                     table="invoices" row={inv}
@@ -503,6 +506,8 @@ export default function ClientDetail() {
           )}
         </div>
       )}
+      {payDlg && <PaymentReceivedModal inv={{ ...payDlg.inv, clients: client }} mode={payDlg.mode} onClose={() => setPayDlg(null)}
+        onDone={(patch) => { setInvoices(list => list.map(x => (x.id === payDlg.inv.id ? { ...x, ...patch } : x))); setPayDlg(null); }} />}
     </div>
   );
 }

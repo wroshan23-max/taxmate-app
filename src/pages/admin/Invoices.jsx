@@ -13,6 +13,7 @@ import {
   INVOICE_CFG, STATUS_LABEL, isSent, isOverdue, itemAmount, computeTotals,
   nextInvoiceNo, todayISO, addDaysISO, billTo, openInvoice, exportInvoicesCSV,
 } from '../../lib/invoice';
+import { PaymentReceivedModal, PaymentCell } from '../../components/InvoicePayment';   // V93
 
 const EMPTY_CLIENT = { name: '', tin: '', nic: '', phone: '', email: '', address: '' };
 const blankForm = () => ({
@@ -32,6 +33,7 @@ export default function Invoices() {
   const { user } = useAuth();
   const [tab, setTab]           = useState('new');
   const [invoices, setInvoices] = useState([]);
+  const [payDlg, setPayDlg]     = useState(null);   // V93: { inv, mode: 'record' | 'edit' }
   const [clients, setClients]   = useState([]);
   const [banks, setBanks]       = useState([]);
   const [firmSig, setFirmSig]   = useState('');
@@ -258,8 +260,7 @@ export default function Invoices() {
         onChange={(patch) => setInvoices(list => list.map(x => (x.id === inv.id ? { ...x, ...patch } : x)))}
       />
       {inv.status === 'draft' && <button onClick={() => setStatus(inv, 'unpaid')} className="px-2 py-1 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100">📤 Sent</button>}
-      {isSent(inv.status) && <button onClick={() => setStatus(inv, 'paid')} className="px-2 py-1 rounded-md text-xs font-semibold bg-green-50 text-green-700 hover:bg-green-100">💰 Paid</button>}
-      {!ar && inv.status === 'paid' && <button onClick={() => setStatus(inv, 'unpaid')} className="px-2 py-1 rounded-md text-xs font-semibold bg-gray-50 text-gray-500 hover:bg-gray-100">↩ Unmark</button>}
+      <PaymentCell inv={inv} onOpen={(x, mode) => setPayDlg({ inv: x, mode })} />
       {!ar && <button onClick={() => loadForEdit(inv)} title="Edit" className="p-1.5 rounded-md border border-gray-200 hover:bg-gray-50 text-primary-700"><Pencil size={14} /></button>}
       {!ar && <button onClick={() => remove(inv)} title="Delete" className="p-1.5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50"><Trash2 size={14} /></button>}
     </div>
@@ -596,6 +597,7 @@ export default function Invoices() {
 
       {/* ═════ SETTINGS ═════ */}
       {tab === 'settings' && <InvoiceSettings banks={banks} firmSig={firmSig} reload={loadAll} />}
+      {payDlg && <PaymentReceivedModal inv={payDlg.inv} mode={payDlg.mode} onClose={() => setPayDlg(null)} onDone={(patch) => { setInvoices(list => list.map(x => (x.id === payDlg.inv.id ? { ...x, ...patch } : x))); setPayDlg(null); }} />}
     </div>
   );
 }
