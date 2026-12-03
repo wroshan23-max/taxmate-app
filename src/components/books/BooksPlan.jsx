@@ -1,7 +1,7 @@
 // V89 — TaxMate Books: Plan — budgets, savings goals, repeating entries, reminders, display currency
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { Target, PiggyBank, Repeat, BellRing, Plus, Trash2, Pause, Play, Loader2, Check, Globe2 } from 'lucide-react';
+import { Target, PiggyBank, Repeat, BellRing, Plus, Trash2, Pause, Play, Loader2, Check, Globe2, Star } from 'lucide-react';
 import { MoneyBox } from './EntryForm';
 import { Meter } from './charts';
 import { CATEGORIES, catOf, curOf, ACCOUNT_KINDS } from '../../lib/books';
@@ -145,7 +145,7 @@ export default function BooksPlan({ db, fx, cur, today, locked, admin, onSetting
           <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4" disabled={locked || busy || admin} checked={rem.monthly !== false} onChange={(e) => setReminder({ monthly: e.target.checked })} /><span>Monthly summary on the 1st (income, spending, saved)</span></label>
           <label className="flex flex-wrap items-center gap-2"><Globe2 size={15} className="text-gray-500" /><span className="flex-1">My time zone</span>
             <select disabled={locked || busy || admin} className="input w-auto py-1 text-sm" value={rem.tz || browserTz()} onChange={(e) => setReminder({ tz: e.target.value })}>{[...new Set([rem.tz || browserTz(), ...TZS])].map((z) => <option key={z} value={z}>{z.replace('_', ' ')}</option>)}</select></label>
-          <label className="flex flex-wrap items-center gap-2"><span className="flex-1">Show my totals and charts in</span>
+          <label className="flex flex-wrap items-center gap-2"><Star size={15} className="text-amber-500" /><span className="flex-1">My home currency (default) <span className="block text-[11px] text-gray-500">Totals, charts and Home open in this currency · ප්‍රධාන මුදල් වර්ගය</span></span>
             <select disabled={locked || busy} className="input w-auto py-1 text-sm" value={s.display_currency || cur} onChange={(e) => save({ display_currency: e.target.value }, 'Saved')}>{[...new Set([...curs, ...CURRENCY_CODES])].map((k) => <option key={k} value={k}>{curInfo(k).flag} {k} — {curInfo(k).en}</option>)}</select></label>
           <p className="text-[11px] text-gray-500">Tax figures for TaxMate are always kept in rupees. {admin ? 'Reminders are set by the client.' : 'Notifications need this phone to allow TaxMate notifications.'}</p>
         </div>

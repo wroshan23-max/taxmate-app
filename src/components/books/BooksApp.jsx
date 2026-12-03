@@ -5,12 +5,13 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   BookOpen, Plus, Minus, ArrowLeftRight, MoreHorizontal, Loader2, Search, Wallet, BarChart3, Landmark, Send, Lock, Unlock, CheckCircle2,
-  Paperclip, Pencil, Archive, Download, FileSpreadsheet, Info, AlertTriangle, X, Check, Home, Target,
+  Paperclip, Pencil, Archive, Download, FileSpreadsheet, Info, AlertTriangle, X, Check, Home, Target, HelpCircle,
 } from 'lucide-react';
 import EntryForm, { MoneyBox } from './EntryForm';
 import BooksHome from './BooksHome';
 import BooksReports from './BooksReports';
 import BooksPlan from './BooksPlan';
+import BooksGuide from './BooksGuide';
 import {
   KINDS, SCOPES, ACCOUNT_KINDS, MONTHS, catOf, balances, summarize, shareSnapshot, yearList, currentYA, yaStart, yaEnd, todayISO,
   loadBooks, saveBookAccount, deleteBookAccount, saveBookSettings, shareYear, adminYear, toIncomeSheet, toAssetStatement, mergeAssetStatement,
@@ -41,7 +42,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
   const [db, setDb] = useState(null);
   const [ya, setYa] = useState(currentYA());
   const [scope, setScope] = useState('all');
-  const [tab, setTab] = useState(() => (['home', 'entries', 'reports', 'plan', 'accounts', 'year'].includes(urlParam('tab')) ? urlParam('tab') : 'home'));
+  const [tab, setTab] = useState(() => (['home', 'entries', 'reports', 'plan', 'accounts', 'year', 'help'].includes(urlParam('tab')) ? urlParam('tab') : 'home'));
   const [fx, setFx] = useState(null);
   const [curPick, setCurPick] = useState(null);
   const [form, setForm] = useState(null);
@@ -130,7 +131,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       }
     } catch (e) { toast.error(e.message); }
   };
-  const onSettings = async (data) => { await saveBookSettings(clientId, data); setDb((d) => ({ ...d, settings: data })); };
+  const onSettings = async (data) => { await saveBookSettings(clientId, data); if (data.display_currency !== db.settings?.display_currency) setCurPick(null); setDb((d) => ({ ...d, settings: data })); };
   const st = db.settings || {};
   // repeating entries: add from Home (opens the form on the due date) / skip to the next date
   const openDue = (r) => setForm({ ...r.template, id: undefined, entry_date: r.next, recurring_id: r.id, fx_rate: undefined });
@@ -152,7 +153,16 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
     downloadXlsx(`TaxMate_Books_${ya.replace('/', '-')}_${(client.full_name || 'client').replace(/\s+/g, '_')}.xlsx`, [{ name: 'Entries', rows, freeze: 3, widths: [11, 18, 12, 28, 18, 18, 22, 12, 28, 8, 13, 13, 12, 12, 13, 14, 10] }, { name: 'Accounts', rows: acc, widths: [24, 14, 14, 8, 18, 16, 16, 16, 12, 14] }, { name: 'Summary', rows: sum, freeze: 3, widths: [20, 12, 30, ...Array(12).fill(11), 13] }]);
   };
 
-  const TABS = [['home', 'Home', Home], ['entries', 'Entries', Wallet], ['reports', 'Reports', BarChart3], ['plan', 'Plan', Target], ['accounts', 'Accounts', Landmark], ['year', 'Year end', Send]];
+  const TABS = [['home', 'Home', Home], ['entries', 'Entries', Wallet], ['reports', 'Reports', BarChart3], ['plan', 'Plan', Target], ['accounts', 'Accounts', Landmark], ['year', 'Year end', Send], ['help', 'Help · උදව්', HelpCircle]];
+  // V90: the currency picked at the top becomes the client's default (home) currency — Books opens in it next time
+  const homeCur = st.display_currency || null;
+  const pickCur = async (c) => {
+    setCurPick(c);
+    if (admin || !on || c === homeCur) return;
+    try { await onSettings({ ...st, display_currency: c }); toast.success(`${curInfo(c).flag} ${c} is now your default currency — Books opens in ${c}`, { duration: 3500 }); }
+    catch { /* shown for this visit only */ }
+  };
+  const guideGo = (action, arg) => { if (action === 'add') open(arg); else setTab(arg); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* ignore */ } };
   const tday = todayISO();
   const fmtC = (v) => money(v, cur, { dp: 0 });
 
@@ -165,7 +175,8 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
           <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-white/15"><BookOpen size={22} className="text-gold-400" /></div>
           <div className="min-w-0 flex-1 basis-40"><div className="text-lg font-bold">TaxMate Books</div><div className="hidden text-xs text-primary-100 sm:block">Daily income & expenses — business and personal kept apart · දෛනික ගිණුම්</div></div>
           <select value={ya} onChange={(e) => setYa(e.target.value)} className="rounded-lg border-0 bg-white/15 px-2 py-1.5 text-sm font-semibold text-white focus:outline-none [&>option]:text-gray-900">{years.map((y) => <option key={y} value={y}>Y/A {y}</option>)}</select>
-          <select value={cur} onChange={(e) => setCurPick(e.target.value)} title="Show totals in" className="rounded-lg border-0 bg-white/15 px-2 py-1.5 text-sm font-semibold text-white focus:outline-none [&>option]:text-gray-900">{[...new Set([...db.accounts.map(curOf), 'LKR', cur, ...CURRENCY_CODES])].map((k) => <option key={k} value={k}>{curInfo(k).flag} {k}</option>)}</select>
+          <select value={cur} onChange={(e) => pickCur(e.target.value)} title={admin ? 'Show totals in (for this visit)' : 'My currency — becomes the default'} aria-label="Currency" className="rounded-lg border-0 bg-white/15 px-2 py-1.5 text-sm font-semibold text-white focus:outline-none [&>option]:text-gray-900">{[...new Set([...db.accounts.map(curOf), 'LKR', cur, ...CURRENCY_CODES])].map((k) => <option key={k} value={k}>{curInfo(k).flag} {k}{k === homeCur ? ' ★' : ''}</option>)}</select>
+          <button type="button" onClick={() => setTab('help')} title="Help · උදව්" aria-label="Help" className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 hover:bg-white/20"><HelpCircle size={16} /></button>
           <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${YEAR_STATUS[status].cls}`}>{YEAR_STATUS[status].en}</span>
           <button type="button" onClick={exportXlsx} className="flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/20"><FileSpreadsheet size={13} /> Excel</button>
         </div>
@@ -257,6 +268,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
 
       {tab === 'home' && <BooksHome db={db} fx={fx} cur={cur} today={tday} locked={locked} admin={admin} onAdd={open} onDue={openDue} onSkipDue={skipDue} onSettings={onSettings} onTab={setTab} />}
       {tab === 'reports' && <BooksReports db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} onSettings={onSettings} clientName={client.full_name} taxView={<Reports S={S} scope={scope} />} />}
+      {tab === 'help' && <BooksGuide db={db} go={guideGo} locked={locked} />}
       {tab === 'plan' && <BooksPlan db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} admin={admin} onSettings={onSettings} onDue={openDue} />}
       {tab === 'accounts' && <Accounts db={db} S={S} today={today} fx={fx} locked={!admin && !on} onEdit={setAccForm} />}
       {tab === 'year' && <YearEnd db={db} S={S} fx={fx} ya={ya} yrow={yrow} admin={admin} on={on} clientId={clientId} client={client} userId={userId} reload={reload} />}

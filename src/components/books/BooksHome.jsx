@@ -77,6 +77,15 @@ export default function BooksHome({ db, fx, cur, today, locked, admin, onAdd, on
         </div>
       </div>
 
+      {/* New to Books → the guide */}
+      {db.entries.length < 10 && (
+        <button type="button" onClick={() => onTab('help')} className="card flex w-full items-center gap-3 border-cyan-200 bg-cyan-50/60 p-4 text-left hover:bg-cyan-50">
+          <span className="text-2xl">📘</span>
+          <span className="min-w-0 flex-1 text-sm"><b className="block text-cyan-900">New to TaxMate Books? Read the guide — A to Z</b><span className="text-xs text-cyan-800">Books භාවිත කරන හැටි සිංහලෙන් සහ English වලින්, පියවරෙන් පියවර · get started step by step</span></span>
+          <ChevronRight size={18} className="text-cyan-700" />
+        </button>
+      )}
+
       {/* Repeating entries waiting */}
       {!!due.length && !locked && (
         <div className="card border-violet-200 p-4">
