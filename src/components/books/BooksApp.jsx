@@ -269,7 +269,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       {tab === 'home' && <BooksHome db={db} fx={fx} cur={cur} today={tday} locked={locked} admin={admin} onAdd={open} onDue={openDue} onSkipDue={skipDue} onSettings={onSettings} onTab={setTab} />}
       {tab === 'reports' && <BooksReports db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} onSettings={onSettings} clientName={client.full_name} taxView={<Reports S={S} scope={scope} />} />}
       {tab === 'help' && <BooksGuide db={db} go={guideGo} locked={locked} />}
-      {tab === 'plan' && <BooksPlan db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} admin={admin} onSettings={onSettings} onDue={openDue} />}
+      {tab === 'plan' && <BooksPlan db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} admin={admin} onSettings={onSettings} onDue={openDue} client={client} clientId={clientId} onReload={reload} />}
       {tab === 'accounts' && <Accounts db={db} S={S} today={today} fx={fx} locked={!admin && !on} onEdit={setAccForm} />}
       {tab === 'year' && <YearEnd db={db} S={S} fx={fx} ya={ya} yrow={yrow} admin={admin} on={on} clientId={clientId} client={client} userId={userId} reload={reload} />}
 

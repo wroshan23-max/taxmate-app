@@ -8,13 +8,14 @@ import { CATEGORIES, catOf, curOf, ACCOUNT_KINDS } from '../../lib/books';
 import { money, curInfo, CURRENCY_CODES } from '../../lib/booksFx';
 import { budgetStatus, goalStatus, newId, EVERY, browserTz, nextDate } from '../../lib/booksInsights';
 import { enablePush, pushState } from '../../lib/push';
+import BooksBackupCard from './BooksBackupCard';
 
 const TZS = ['Asia/Colombo', 'Asia/Seoul', 'Asia/Tokyo', 'Asia/Dubai', 'Asia/Qatar', 'Asia/Riyadh', 'Asia/Kuwait', 'Asia/Muscat', 'Asia/Bahrain', 'Asia/Jerusalem',
   'Asia/Singapore', 'Asia/Kuala_Lumpur', 'Asia/Kolkata', 'Asia/Male', 'Europe/London', 'Europe/Rome', 'Europe/Paris', 'Europe/Berlin', 'Australia/Sydney', 'Australia/Melbourne',
   'Pacific/Auckland', 'America/Toronto', 'America/New_York'];
 const GOAL_EMOJI = ['🏠', '🚗', '🎓', '💍', '✈️', '🏥', '🛟', '🎯'];
 
-export default function BooksPlan({ db, fx, cur, today, locked, admin, onSettings, onDue }) {
+export default function BooksPlan({ db, fx, cur, today, locked, admin, onSettings, onDue, client, clientId, onReload }) {
   const s = db.settings || {};
   const custom = s.categories || [];
   const [busy, setBusy] = useState(false);
@@ -150,6 +151,7 @@ export default function BooksPlan({ db, fx, cur, today, locked, admin, onSetting
           <p className="text-[11px] text-gray-500">Tax figures for TaxMate are always kept in rupees. {admin ? 'Reminders are set by the client.' : 'Notifications need this phone to allow TaxMate notifications.'}</p>
         </div>
       </div>
+      <BooksBackupCard db={db} client={client} clientId={clientId} admin={admin} locked={locked} onReload={onReload} />
     </div>
   );
 }
