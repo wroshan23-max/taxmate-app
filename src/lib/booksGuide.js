@@ -583,8 +583,31 @@ export const BOOKS_GUIDE = [
       tips: ['A balance does not match the bank? An entry is missing, or a fee / interest was not recorded.'] },
   },
   {
+    id: 'backup', icon: 'ShieldCheck', go: ['tab', 'plan'],
+    si: { t: '24. දත්ත ආරක්ෂාව සහ උපස්ථ පිටපත් (Backup)',
+      steps: [
+        'ඔබේ Books දත්ත **ඔබට සහ TaxMate ට පමණයි** පෙනෙන්නේ — සෑම සටහනක්ම ඔබේ ලොගින් එකට අගුළු දමා ඇත. දත්ත යවන්නේ සහ ගබඩා කරන්නේ **සංකේතනය (encrypt)** කරලයි.',
+        'TaxMate **සෑම රාත්‍රියකම ස්වයංක්‍රීයව** සම්පූර්ණ උපස්ථ පිටපතක් ගන්නවා — දින 30ක සහ මාස 12ක පිටපත් තබා ගන්නවා.',
+        'ඔබටම පිටපතක් ගන්න: **Plan → Backup & data safety → Download backup (.json)**. කියවන්න ලේසි පිටපතක්: **All years to Excel**.',
+        'ඒ ගොනු Google Drive, OneDrive හෝ ඔබේ email එකට දාලා තබා ගන්න.',
+        'වැරදීමකින් සටහන් මැකුණොත්: **Restore from a backup** → .json ගොනුව තෝරන්න → **Restore**. නැති වූ ගිණුම් සහ සටහන් පමණක් නැවත එකතු වෙනවා; දැනට ඇති කිසිවක් වෙනස් වෙන්නේ හෝ මැකෙන්නේ නැහැ.',
+      ],
+      tips: ['ඔබේ මුරපදය (password) කිසිවෙකුට දෙන්න එපා. TaxMate කවදාවත් ඔබේ මුරපදය අහන්නේ නැහැ.',
+        'මාසයකට වරක් backup එකක් බාගත කර තබා ගැනීම හොඳ පුරුද්දක්.'] },
+    en: { t: '24. Data safety and backups',
+      steps: [
+        'Your Books data is seen **only by you and TaxMate** — every record is locked to your login. Data is sent and stored **encrypted**.',
+        'TaxMate makes a full backup **automatically every night** and keeps 30 daily and 12 monthly copies.',
+        'Keep your own copy: **Plan → Backup & data safety → Download backup (.json)**. An easy-to-read copy: **All years to Excel**.',
+        'Save the files in Google Drive, OneDrive or email them to yourself.',
+        'Deleted something by mistake? **Restore from a backup** → choose the .json file → **Restore**. Only missing accounts and entries are added back; nothing you have now is changed or deleted.',
+      ],
+      tips: ['Never share your password. TaxMate will never ask for it.',
+        'Downloading a backup once a month is a good habit.'] },
+  },
+  {
     id: 'faq', icon: 'HelpCircle',
-    si: { t: '24. ප්‍රශ්න සහ ගැටලු (FAQ)',
+    si: { t: '25. ප්‍රශ්න සහ ගැටලු (FAQ)',
       steps: [
         '**වැරදි සටහනක් දැම්මා** → Entries → සටහන ඔබන්න → වෙනස් කරන්න හෝ Delete.',
         '**ගිණුමේ ශේෂය minus (−)** → ආදායමක් හෝ මාරුවක් දාලා නැහැ, නැත්නම් opening balance එක වැරදියි (Accounts → ✏️).',
@@ -595,7 +618,7 @@ export const BOOKS_GUIDE = [
         '**Books මෙනුවේ පෙනෙන්නේ නැහැ** → TaxMate ඔබට Books සක්‍රිය කර නැත. My Plan → Add-on services හි ඉල්ලන්න.',
       ],
       tips: ['ඔබේ දත්ත **ඔබට සහ TaxMate ට පමණයි** පෙනෙන්නේ. වෙනත් කිසිම ගනුදෙනුකරුවෙකුට පෙනෙන්නේ නැහැ.'] },
-    en: { t: '24. Questions and problems (FAQ)',
+    en: { t: '25. Questions and problems (FAQ)',
       steps: [
         '**I entered something wrong** → Entries → tap it → edit or Delete.',
         '**An account balance is minus (−)** → an income or transfer is missing, or the opening balance is wrong (Accounts → ✏️).',
