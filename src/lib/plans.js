@@ -103,7 +103,7 @@ export const DEFAULT_ADDONS = [
   { key: 'payroll', name: 'Payroll & APIT', price: 1500, active: true, tagline: 'Staff list, monthly APIT, EPF / ETF and payslips',
     features: ['Staff list with salary & allowances', 'Monthly APIT (Tax Table 01) worked out automatically', 'EPF 8% + 12% and ETF 3%', 'Payslips — PDF or WhatsApp', 'EPF / ETF, APIT and bank transfer reports'] },
 ];
-export const ADDON_EMOJI = { payroll: '👥', vat_invoice: '🧾' };
+export const ADDON_EMOJI = { payroll: '👥', vat_invoice: '🧾', books: '📒' };
 export const addonEmoji = (k) => ADDON_EMOJI[k] ?? '🧩';
 export async function loadAddons() {
   const { data } = await supabase.from('app_settings').select('value').eq('key', 'addons').maybeSingle();
@@ -135,6 +135,11 @@ export async function myAddons() {
 }
 export async function requestAddon(key, note) {
   const { error } = await supabase.rpc('request_addon', { p_key: key, p_note: note || '' });
+  if (error) throw new Error(errMsg(error));
+}
+// V88: ask monthly or annual (annual price from the catalog)
+export async function requestAddonCycle(key, cycle, note) {
+  const { error } = await supabase.rpc('request_addon_cycle', { p_key: key, p_cycle: cycle, p_note: note || '' });
   if (error) throw new Error(errMsg(error));
 }
 export async function cancelAddonRequest(key) {
