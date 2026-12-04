@@ -9,7 +9,7 @@ import { publicBooksPlans, booksSignup, look, packPrice, yearSaving, FREE_FEATUR
 
 const WHY = [
   [Smartphone, 'Record in 10 seconds', 'Phone එකෙන් තත්පර 10කින් සටහන් කරන්න', 'Income, spending, transfers, loans — with the bill photo.'],
-  [Globe2, 'Any currency', 'ඕනෑම මුදල් වර්ගයක්', 'Won, yen, dirhams, dollars and rupees with daily exchange rates.'],
+  [Globe2, 'Any currency', 'ඕනෑම මුදල් වර්ගයක්', 'Dollars, dirhams, riyals, euros, won, yen and rupees — with daily exchange rates.'],
   [Send, 'Money sent home', 'ගෙදරට යවන මුදල්', 'How much you sent, the rate you got and the fee — every time.'],
   [PieChart, 'Clear charts', 'පැහැදිලි charts', 'Where your money goes each month, in simple words.'],
   [Target, 'Budgets & goals', 'අයවැය සහ ඉලක්ක', 'Save for a house, a vehicle or your return home.'],
@@ -22,7 +22,7 @@ export default function BooksLanding() {
   const [sp] = useSearchParams();
   const [cfg, setCfg] = useState(DEFAULT_BOOKS_PLANS);
   const [yearly, setYearly] = useState(false);
-  const [f, setF] = useState({ full_name: '', email: '', mobile: '', country: 'South Korea', password: '', heard: '', consent: false, website: '' });
+  const [f, setF] = useState({ full_name: '', email: '', mobile: '', country: 'Sri Lanka', password: '', heard: '', consent: false, website: '' });
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -71,8 +71,8 @@ export default function BooksLanding() {
         <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 md:grid-cols-2 md:py-16">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-gold-400"><BookOpen size={14} /> By TaxMate Solutions, Sri Lanka</div>
-            <h1 className="mt-4 text-3xl font-black leading-tight sm:text-4xl">Know where every rupee — and every won — goes.</h1>
-            <p className="mt-2 text-lg font-semibold text-primary-100">ඔබේ හැම රුපියලක්ම, හැම won එකක්ම කොහෙද යන්නේ කියලා දැනගන්න.</p>
+            <h1 className="mt-4 text-3xl font-black leading-tight sm:text-4xl">Know where every rupee — and every dollar — goes.</h1>
+            <p className="mt-2 text-lg font-semibold text-primary-100">ඔබේ හැම රුපියලක්ම, හැම ඩොලරයක්ම කොහෙද යන්නේ කියලා දැනගන්න.</p>
             <p className="mt-4 text-primary-100">A simple money book for your phone. Record income and spending in seconds, see clear charts, and keep money sent home in order — in Sinhala and English.</p>
             <div className="mt-6 flex flex-wrap gap-3">
               <button type="button" onClick={toForm} className="inline-flex items-center gap-2 rounded-xl bg-gold-500 px-5 py-3 font-bold text-primary-900 shadow-lg">
@@ -85,10 +85,10 @@ export default function BooksLanding() {
             <div className="w-72 rounded-[2rem] border-4 border-white/20 bg-white p-4 text-gray-800 shadow-2xl">
               <div className="text-xs font-semibold text-gray-500">This month · මේ මාසය</div>
               <div className="mt-2 grid grid-cols-2 gap-2 text-center">
-                <div className="rounded-xl bg-emerald-50 p-2"><div className="text-[10px] text-emerald-700">Income</div><div className="font-black text-emerald-700">₩2,450,000</div></div>
-                <div className="rounded-xl bg-rose-50 p-2"><div className="text-[10px] text-rose-700">Spent</div><div className="font-black text-rose-700">₩1,120,000</div></div>
+                <div className="rounded-xl bg-emerald-50 p-2"><div className="text-[10px] text-emerald-700">Income</div><div className="font-black text-emerald-700">$2,450</div></div>
+                <div className="rounded-xl bg-rose-50 p-2"><div className="text-[10px] text-rose-700">Spent</div><div className="font-black text-rose-700">$1,120</div></div>
               </div>
-              <div className="mt-3 rounded-xl bg-violet-50 p-3"><div className="text-[10px] font-semibold text-violet-700">Sent home · ගෙදරට</div><div className="font-black text-violet-800">Rs. 300,000</div><div className="text-[10px] text-gray-500">₩1,000,000 at 0.300 · fee ₩5,000</div></div>
+              <div className="mt-3 rounded-xl bg-violet-50 p-3"><div className="text-[10px] font-semibold text-violet-700">Sent home · ගෙදරට</div><div className="font-black text-violet-800">Rs. 300,000</div><div className="text-[10px] text-gray-500">$1,000 at Rs. 300 · fee $5</div></div>
               <div className="mt-3 space-y-1.5">{[['Food', 62, 'bg-orange-400'], ['Rent', 48, 'bg-sky-500'], ['Transport', 25, 'bg-emerald-500']].map(([l, w, c]) => (
                 <div key={l} className="text-[11px]"><div className="flex justify-between"><span>{l}</span><span className="text-gray-400">{w}%</span></div><div className="h-1.5 rounded-full bg-gray-100"><div className={`h-1.5 rounded-full ${c}`} style={{ width: `${w}%` }} /></div></div>))}</div>
               <div className="mt-3 rounded-xl bg-amber-50 p-2 text-center text-[11px] font-semibold text-amber-800">🔥 12-day streak — keep going!</div>
@@ -110,8 +110,8 @@ export default function BooksLanding() {
           ))}
         </div>
         <div className="mt-4 flex items-start gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-900">
-          <span className="text-2xl">🇰🇷</span>
-          <p><b>Working in Korea, Japan or the Middle East?</b> Keep your salary in its own currency, record what you send home with the real rate and fee, and see your savings in rupees. When you come back, TaxMate can prepare your tax return from it. · විදේශයේ වැඩ කරන අයට විශේෂයෙන්ම.</p>
+          <span className="text-2xl">🌍</span>
+          <p><b>Working abroad — the Middle East, Europe, Korea, Japan or anywhere?</b> Keep your salary in its own currency, record what you send home with the real rate and fee, and see your savings in rupees. When you come back, TaxMate can prepare your tax return from it. · විදේශයේ වැඩ කරන අයට විශේෂයෙන්ම.</p>
         </div>
       </section>
 
@@ -163,7 +163,7 @@ export default function BooksLanding() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Where do you live now? · දැන් ජීවත් වන රට">
                     <select className="input" value={f.country} onChange={set('country')}>{COUNTRIES.map(([n, , fl]) => <option key={n} value={n}>{fl} {n}</option>)}</select></Field>
-                  <Field label="Mobile / WhatsApp"><input className="input" type="tel" autoComplete="tel" value={f.mobile} onChange={set('mobile')} maxLength={30} placeholder="+82 10… / 077…" /></Field>
+                  <Field label="Mobile / WhatsApp"><input className="input" type="tel" autoComplete="tel" value={f.mobile} onChange={set('mobile')} maxLength={30} placeholder="077… / +971…" /></Field>
                 </div>
                 <Field label="Password · මුරපදය (8+)">
                   <div className="relative"><input className="input pr-10" type={showPw ? 'text' : 'password'} autoComplete="new-password" value={f.password} onChange={set('password')} required minLength={8} maxLength={72} />

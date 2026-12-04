@@ -41,7 +41,7 @@ export default function BooksUsers() {
   const active7 = all.filter((r) => r.last_entry && Date.now() - new Date(r.last_entry) < 7 * 864e5).length;
 
   const link = `${window.location.origin}/books`;
-  const waText = `📒 TaxMate Books — ඔබේ ආදායම් / වියදම් phone එකෙන් සටහන් කරන්න. කොරියා ₩, රුපියල් ඕනෑම මුදල් වර්ගයක්. ගෙදරට යවන සල්ලි, charts, budgets. නොමිලේ පටන් ගන්න 👉 ${link}`;
+  const waText = `📒 TaxMate Books — ඔබේ ආදායම් / වියදම් phone එකෙන් සටහන් කරන්න. ඩොලර්, දිර්හම්, රුපියල් — ඕනෑම මුදල් වර්ගයක්. ගෙදරට යවන සල්ලි, charts, budgets. නොමිලේ පටන් ගන්න 👉 ${link}`;
   const copy = (t) => { navigator.clipboard?.writeText(t); toast.success('Copied'); };
   const convert = async (r) => {
     try { await adminBooksConvert(r.client_id, !r.books_only); toast.success(r.books_only ? `${r.full_name} is now a TaxMate client (full portal)` : 'Back to Books only'); load(); } catch (e) { toast.error(e.message); }

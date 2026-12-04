@@ -25,7 +25,7 @@ export const DEFAULT_BOOKS_PLANS = {
     { key: 'personal', name: 'Personal', si: 'පුද්ගලික', price: 490, annual: 4900, accounts: 5, entries_month: 0, multi_currency: false, active: true,
       tagline: 'For your own money — every rupee in and out', features: ['Up to 5 money accounts', 'Unlimited entries', 'Budgets, savings goals and charts', 'Repeating entries and reminders', 'Backup to Excel any time'] },
     { key: 'global', name: 'Global', si: 'විදේශ', price: 990, annual: 9900, accounts: 15, entries_month: 0, multi_currency: true, active: true,
-      tagline: 'Working abroad? Won, dollars, dirhams and rupees together', features: ['Everything in Personal', 'Up to 15 accounts in any currency', 'Daily exchange rates', 'Money sent home — amount, rate and fee', 'Reports in the currency you choose'] },
+      tagline: 'Working abroad? Dollars, dirhams, euros and rupees together', features: ['Everything in Personal', 'Up to 15 accounts in any currency', 'Daily exchange rates', 'Money sent home — amount, rate and fee', 'Reports in the currency you choose'] },
     { key: 'business', name: 'Business', si: 'ව්‍යාපාරික', price: 2490, annual: 24900, accounts: 50, entries_month: 0, multi_currency: true, active: true,
       tagline: 'Shop, freelance or small business — kept apart from home money', features: ['Everything in Global', 'Up to 50 accounts', 'Business and personal kept separate', 'Year-end figures ready for your tax return', 'Priority help from TaxMate'] },
   ],
