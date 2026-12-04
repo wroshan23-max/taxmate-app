@@ -5,6 +5,8 @@ import { BookOpen, Check, Loader2, Eye, EyeOff, Globe2, ShieldCheck, Smartphone,
 import { supabase, fmtRs } from '../lib/supabase';
 import { FIRM, waNumber } from '../lib/firm';
 import { useAuth } from '../contexts/AuthContext';
+import InstallAppCard from '../components/InstallAppCard';
+import { isMobile, isStandalone } from '../lib/pwa';
 import { publicBooksPlans, booksSignup, look, packPrice, yearSaving, FREE_FEATURES, COUNTRIES, DEFAULT_BOOKS_PLANS } from '../lib/booksPlans';
 
 const WHY = [
@@ -46,7 +48,8 @@ export default function BooksLanding() {
       const r = await booksSignup({ ...f, currency, ref: sp.get('ref') || '' });
       const { error } = await supabase.auth.signInWithPassword({ email: f.email.trim().toLowerCase(), password: f.password });
       setDone(r);
-      if (!error) setTimeout(() => nav('/client/books?tab=help', { replace: true }), 1200);
+      // on a phone: stay on the welcome screen so they can install the app first; on a computer: straight into Books
+      if (!error && !(isMobile() && !isStandalone())) setTimeout(() => nav('/client/books?tab=help', { replace: true }), 1200);
     } catch (e2) { setErr(e2.message); }
     setBusy(false);
   };
@@ -144,9 +147,10 @@ export default function BooksLanding() {
               <div className="space-y-3 py-6 text-center">
                 <div className="text-5xl">🎉</div>
                 <h2 className="text-xl font-black text-primary-900">Welcome to TaxMate Books!</h2>
-                <p className="text-sm text-gray-600">Your account is ready{done.trial_ends ? <> — <b>{trialPlan?.name || 'all features'}</b> free until <b>{done.trial_ends}</b></> : ''}. Opening your Books…</p>
-                <p className="text-sm text-gray-500">ඔබේ ගිණුම සූදානම්. TaxMate Books විවෘත වෙමින්…</p>
-                <Link to="/client/books" className="btn-primary inline-flex">Open my Books</Link>
+                <p className="text-sm text-gray-600">Your account is ready{done.trial_ends ? <> — <b>{trialPlan?.name || 'all features'}</b> free until <b>{done.trial_ends}</b></> : ''}.</p>
+                <p className="text-sm text-gray-500">ඔබේ ගිණුම සූදානම්.</p>
+                <div className="text-left"><InstallAppCard always light title="Put TaxMate Books on your phone" subtitle="One tap from your home screen — record money in seconds · phone එකට app එක දාගන්න" /></div>
+                <Link to="/client/books?tab=help" className="btn-primary inline-flex">Open my Books <ArrowRight size={16} /></Link>
               </div>
             ) : cfg.signup_open === false ? (
               <div className="space-y-3 py-6 text-center text-sm text-gray-600">Sign-up is closed right now. Please WhatsApp TaxMate and we will set you up.

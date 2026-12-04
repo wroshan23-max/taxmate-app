@@ -14,6 +14,10 @@ if (typeof window !== 'undefined') {
 }
 export const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
 export const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) && !window.MSStream;
+export const isAndroid = () => /Android/i.test(navigator.userAgent);
+// Facebook / Instagram / Messenger / TikTok / LINE in-app browsers cannot install apps — open the page in Chrome or Safari first
+export const isInApp = () => /FBAN|FBAV|FB_IAB|Instagram|Messenger|musical_ly|TikTok|Line\/|; wv\)/i.test(navigator.userAgent);
+export const isMobile = () => isIOS() || isAndroid() || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /** { canInstall, ios, installed, install() } */
 export function useInstallPrompt() {
@@ -22,6 +26,9 @@ export function useInstallPrompt() {
   return {
     canInstall: !!deferred,
     ios: isIOS() && !isStandalone(),
+    android: isAndroid() && !isStandalone(),
+    inApp: isInApp() && !isStandalone(),
+    mobile: isMobile(),
     installed: isStandalone(),
     install: async () => { if (!deferred) return false; deferred.prompt(); const r = await deferred.userChoice; deferred = null; force(n => n + 1); return r.outcome === 'accepted'; },
   };
