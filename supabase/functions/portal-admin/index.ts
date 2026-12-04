@@ -5,6 +5,7 @@
 //  Edge Functions and never reaches the browser.
 //
 //  Public actions (token based):  accept_invite, reset_password
+//  Public (V94): books_signup — anyone signs up for TaxMate Books at /books
 //  Admin actions (caller must be an admin): list_users, set_role, delete_user
 //  V70: set_role / delete_user need a full admin (not staff)
 //  V86: create_temp_login / reset_temp_password — client login with a one-time (temporary) password;
@@ -83,6 +84,46 @@ Deno.serve(async (req) => {
       if (inv.client_id) await admin.from('clients').update({ profile_id: uid }).eq('id', inv.client_id);
       await admin.from('portal_invites').update({ accepted_at: new Date().toISOString(), accepted_user_id: uid }).eq('id', inv.id);
       return reply({ ok: true, email, role: inv.role });
+    }
+
+    // ── Public (V94): sign up for TaxMate Books at /books — login + Books account with a free trial ──
+    if (action === 'books_signup') {
+      const p = body?.p ?? {};
+      if (p.website) return reply({ ok: true });   // honeypot filled → a bot; pretend it worked
+      const email = String(p.email ?? '').trim().toLowerCase();
+      const password = String(p.password ?? '');
+      const fullName = String(p.full_name ?? '').trim().slice(0, 120);
+      if (fullName.length < 2) return reply({ error: 'Please enter your name.' });
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) return reply({ error: 'Please check the email address.' });
+      if (password.length < 8 || password.length > 72) return reply({ error: 'Password must be at least 8 characters.' });
+      if (!p.consent) return reply({ error: 'Please tick the box to agree to the terms.' });
+      const { data: cfg } = await admin.rpc('public_books_plans');
+      if (cfg && cfg.signup_open === false) return reply({ error: 'Sign-up is closed right now. Please WhatsApp TaxMate.' });
+
+      // the IP is kept only as a one-way hash, to stop mass sign-ups
+      const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || 'unknown';
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('taxmate-books:' + ip));
+      const ipHash = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+      const hourAgo = new Date(Date.now() - 3600e3).toISOString();
+      const { count: ipCount } = await admin.from('books_signup_log').select('id', { count: 'exact', head: true }).eq('ip_hash', ipHash).gt('created_at', hourAgo);
+      if ((ipCount ?? 0) >= 5) return reply({ error: 'Too many sign-ups just now. Please try again in an hour.' });
+
+      const { data: created, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: fullName } });
+      if (error || !created?.user) {
+        const exists = /already|registered|exists/i.test(error?.message ?? '');
+        return reply({ error: exists ? 'An account with this email already exists. Please sign in (TaxMate clients: use your portal login).' : (error?.message ?? 'Could not create the account.') });
+      }
+      const uid = created.user.id;
+      const { data: res, error: e2 } = await admin.rpc('_books_signup', {
+        p_user: uid, p_ip: ipHash,
+        p: { full_name: fullName, email, mobile: String(p.mobile ?? '').slice(0, 30), country: String(p.country ?? '').slice(0, 60),
+             currency: String(p.currency ?? '').slice(0, 3), heard: String(p.heard ?? '').slice(0, 120), ref: String(p.ref ?? '').slice(0, 40) },
+      });
+      if (e2) {   // undo the login so the person can try again
+        await admin.auth.admin.deleteUser(uid);
+        return reply({ error: /function/i.test(e2.message) ? 'Sign-up is not ready yet. Please try again later.' : e2.message });
+      }
+      return reply({ ok: true, email, trial_ends: res?.trial_ends ?? null, trial_plan: res?.trial_plan ?? null });
     }
 
     // ── Public: set a new password from a reset link ──

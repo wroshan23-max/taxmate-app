@@ -57,6 +57,8 @@ const ClientActivityCodes = lazyPage(() => import('./pages/client/ClientActivity
 const VerifyLetter = lazyPage(() => import('./pages/VerifyLetter'));
 const AdminPayments = lazyPage(() => import('./pages/admin/Payments'));
 const AdminSubscriptions = lazyPage(() => import('./pages/admin/Subscriptions'));
+const AdminBooksUsers = lazyPage(() => import('./pages/admin/BooksUsers'));   // V94
+const BooksLanding = lazyPage(() => import('./pages/BooksLanding'));   // V94 public sign-up
 const ClientPlan = lazyPage(() => import('./pages/client/ClientPlan'));
 const ClientPayroll = lazyPage(() => import('./pages/client/ClientPayroll'));
 const ServiceRequests = lazyPage(() => import('./pages/admin/ServiceRequests'));
@@ -226,6 +228,7 @@ export default function App() {
       {/* Public: reusable link for Facebook / flyers (e.g. /join/fb) */}
       <Route path="/join/:code" element={<Register />} />
       <Route path="/calculator" element={<PublicCalculator />} />
+      <Route path="/books" element={<BooksLanding />} />
       <Route path="/ird-codes" element={<PublicIrdCodes />} />
       <Route path="/activity-codes" element={<PublicActivityCodes />} />
       <Route path="/verify/:ref" element={<VerifyLetter />} />
@@ -254,6 +257,7 @@ export default function App() {
         <Route path="activity" element={<OwnerOnly><Activity /></OwnerOnly>} />
         <Route path="payments" element={<AdminPayments />} />
         <Route path="subscriptions" element={<OwnerOnly><AdminSubscriptions /></OwnerOnly>} />
+        <Route path="books" element={<OwnerOnly><AdminBooksUsers /></OwnerOnly>} />
         <Route path="service-requests" element={<ServiceRequests />} />
         <Route path="calls" element={<HubRedirect view="calls" />} />
         <Route path="contacts" element={<ContactsHub />} />

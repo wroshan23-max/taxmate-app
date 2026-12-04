@@ -70,6 +70,7 @@ export default function Clients() {
   const [regOpen, setRegOpen] = useState(false);
   const [onlyNew, setOnlyNew] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [showBooks, setShowBooks] = useState(false);   // V94: people who signed up for TaxMate Books only
   const [removing, setRemoving] = useState(null);
 
   useEffect(() => { loadClients(); }, []);
@@ -83,7 +84,9 @@ export default function Clients() {
   const isNew = (c) => c.source === 'self_registration' && !c.reviewed_at && !c.archived_at;
   const newCount = clients.filter(isNew).length;
   const archivedCount = clients.filter(c => c.archived_at).length;
-  const active = clients.filter(c => !c.archived_at);
+  const isBooksApp = (c) => c.source === 'books_app';
+  const booksCount = clients.filter(c => isBooksApp(c) && !c.archived_at).length;
+  const active = clients.filter(c => !c.archived_at && showBooks === isBooksApp(c));
   const subCount = active.filter(c => plans[c.id]).length;
   const appCount = active.filter(c => apps[c.id]?.platforms.length).length;
   const portalCount = active.filter(c => c.profile_id).length;
@@ -100,6 +103,7 @@ export default function Clients() {
   const filtered = clients.filter(c =>
     (!flagFilter || (flagFilter === 'pinned' ? !!flags[c.id]?.pinned_at : (flags[c.id]?.label_ids ?? []).includes(flagFilter))) &&
     (showArchived ? !!c.archived_at : !c.archived_at) &&
+    (showArchived || showBooks === isBooksApp(c)) &&
     (!onlyNew || isNew(c)) &&
     (!onlySubs || !!plans[c.id]) &&
     (!appFilter || (appFilter === 'yes') === !!apps[c.id]?.platforms.length) &&
@@ -132,6 +136,7 @@ export default function Clients() {
           <h1 className="text-2xl font-bold text-primary-800">Clients</h1>
           <p className="text-sm text-gray-500">{active.length} clients
             {archivedCount > 0 && <button onClick={() => setShowArchived(v => !v)} className={`ml-2 text-xs font-semibold px-2 py-0.5 rounded-full ${showArchived ? 'bg-gray-700 text-white' : 'bg-gray-100 text-gray-600'}`}><Archive size={11} className="inline -mt-0.5" /> {archivedCount} archived{showArchived ? ' ✕' : ''}</button>}
+            {booksCount > 0 && <button onClick={() => setShowBooks(v => !v)} title="People who signed up for TaxMate Books only (not tax clients)" className={`ml-2 text-xs font-semibold px-2 py-0.5 rounded-full ${showBooks ? 'bg-violet-600 text-white' : 'bg-violet-50 text-violet-800 border border-violet-200'}`}>📒 {booksCount} Books app user{booksCount > 1 ? 's' : ''}{showBooks ? ' ✕' : ''}</button>}
             {subCount > 0 && <button onClick={() => setOnlySubs(v => !v)} className={`ml-2 text-xs font-semibold px-2 py-0.5 rounded-full ${onlySubs ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-white' : 'bg-amber-50 text-amber-800 border border-amber-200'}`}>👑 {subCount} subscriber{subCount > 1 ? 's' : ''}{onlySubs ? ' ✕' : ''}</button>}
             <button onClick={() => setAppFilter(f => (f === '' ? 'yes' : f === 'yes' ? 'no' : ''))} title="Click: with the app → without the app → all"
               className={`ml-2 text-xs font-semibold px-2 py-0.5 rounded-full ${appFilter === 'yes' ? 'bg-emerald-600 text-white' : appFilter === 'no' ? 'bg-gray-700 text-white' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}`}>

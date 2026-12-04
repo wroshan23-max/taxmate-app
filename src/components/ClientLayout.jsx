@@ -17,6 +17,9 @@ import { PlanAvatar, PlanBadge } from './PlanBadge';
 import { myActivePlan, myPayrollAccess, planStyle } from '../lib/plans';
 import TempPasswordPrompt from './TempPasswordPrompt';   // V86
 
+// V94: what a Books-only user (signed up at /books) sees
+const BOOKS_ONLY_NAV = ['/client/books', '/client/invoices', '/client/profile', '/client/security'];
+
 const nav = [
   { to: '/client', icon: LayoutDashboard, label: 'Dashboard', end: true },
   { to: '/client/family', icon: UsersRound, label: 'My Family', feature: 'family' },
@@ -68,6 +71,9 @@ export default function ClientLayout() {
   const feats = { ...features, activity_codes: features.activity_codes ?? features.ird_codes, payroll: payrollOn, family: members.length > 0, vat: vatOn, books_menu: !!(features.books || features.books_data) };
   const [open, setOpen] = useState(false);
   const loc = useLocation();
+  // V94: signed up at /books (not a tax client) → a short menu that opens on Books
+  const booksOnly = !!features.books_only && !FAMILY_AS;
+  useEffect(() => { if (booksOnly && loc.pathname.replace(/\/$/, '') === '/client') navigate('/client/books', { replace: true }); }, [booksOnly, loc.pathname, navigate]);
   const unread = useUnreadMessages('client', features.messages !== false);
   // V55: links like /client/invoices?member=<id> (main applicant's notifications) open that member
   useEffect(() => {
@@ -92,11 +98,11 @@ export default function ClientLayout() {
         <div className="text-2xl font-black text-white">
           Tax<span className="text-gold-500">Mate</span>
         </div>
-        <div className="text-primary-300 text-xs mt-0.5">Client Portal</div>
+        <div className="text-primary-300 text-xs mt-0.5">{booksOnly ? 'TaxMate Books' : 'Client Portal'}</div>
       </div>
 
       <nav className="flex-1 min-h-0 py-3 space-y-0.5 overflow-y-auto overscroll-contain px-2">
-        {nav.filter(n => (!n.feature || feats[n.feature]) && !(n.own && FAMILY_AS)).map(({ to, icon: Icon, label, end, badge }) => (
+        {nav.filter(n => (!n.feature || feats[n.feature]) && !(n.own && FAMILY_AS) && (!booksOnly || BOOKS_ONLY_NAV.includes(n.to))).map(({ to, icon: Icon, label, end, badge }) => (
           <NavLink
             key={to}
             to={to}
@@ -118,14 +124,14 @@ export default function ClientLayout() {
       </nav>
 
       <div className="p-3 border-t border-primary-700">
-        <NavLink to="/client/plan" onClick={() => setOpen(false)} title={plan ? `${plan.plan_name} plan` : undefined}
+        <NavLink to={booksOnly ? '/client/books?tab=plan' : '/client/plan'} onClick={() => setOpen(false)} title={plan ? `${plan.plan_name} plan` : undefined}
           className={`flex items-center gap-3 px-3 py-2 mb-1 rounded-xl ${plan && planStyle(plan.plan_key).tier >= 3 ? 'bg-gradient-to-r from-white/10 to-transparent ring-1 ring-white/10' : ''}`}>
           <PlanAvatar name={profile?.full_name || 'C'} plan={plan} plain="bg-gold-500 text-primary-900" />
           <div className="flex-1 min-w-0">
             <div className="text-white text-xs font-semibold truncate">{profile?.full_name ?? 'Client'}</div>
             {plan
               ? <div className={`text-xs font-semibold truncate ${plan.plan_key === 'premium' ? 'text-gold-400' : 'text-primary-200'}`}>{planStyle(plan.plan_key).emoji} {plan.plan_name} member</div>
-              : <div className="text-primary-400 text-xs">Client Account</div>}
+              : <div className="text-primary-400 text-xs">{booksOnly ? 'Books account' : 'Client Account'}</div>}
           </div>
         </NavLink>
         <button

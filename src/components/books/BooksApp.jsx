@@ -12,6 +12,7 @@ import BooksHome from './BooksHome';
 import BooksReports from './BooksReports';
 import BooksPlan from './BooksPlan';
 import BooksGuide from './BooksGuide';
+import BooksPlanCard, { BooksPlanChip, useBooksPlan } from './BooksPlanCard';
 import {
   KINDS, SCOPES, ACCOUNT_KINDS, MONTHS, catOf, balances, summarize, shareSnapshot, yearList, currentYA, yaStart, yaEnd, todayISO,
   loadBooks, saveBookAccount, deleteBookAccount, saveBookSettings, shareYear, adminYear, toIncomeSheet, toAssetStatement, mergeAssetStatement,
@@ -38,6 +39,7 @@ const urlParam = (k) => { try { return new URLSearchParams(window.location.searc
 
 /** role 'client' | 'admin'. on = add-on active (client can write). */
 export default function BooksApp({ clientId, client = {}, role = 'client', on = true, userId }) {
+  const [planInfo, reloadPlan] = useBooksPlan(role === 'client');   // V94 Free / paid plans
   const admin = role === 'admin';
   const [db, setDb] = useState(null);
   const [ya, setYa] = useState(currentYA());
@@ -119,6 +121,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
     setDb((d) => ({ ...d, entries: [...d.entries.filter((x) => x.id !== row.id), row] }));
     if (row.ya !== ya) setYa(row.ya);
     toast.success(again ? 'Saved — add the next one' : 'Saved');
+    if (planInfo?.plan?.entries_month) reloadPlan();
     if (!again) setForm(null);
     try {
       if (row.recurring_id && (st.recurring || []).some((x) => x.id === row.recurring_id)) {
@@ -177,6 +180,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
           <select value={ya} onChange={(e) => setYa(e.target.value)} className="rounded-lg border-0 bg-white/15 px-2 py-1.5 text-sm font-semibold text-white focus:outline-none [&>option]:text-gray-900">{years.map((y) => <option key={y} value={y}>Y/A {y}</option>)}</select>
           <select value={cur} onChange={(e) => pickCur(e.target.value)} title={admin ? 'Show totals in (for this visit)' : 'My currency — becomes the default'} aria-label="Currency" className="rounded-lg border-0 bg-white/15 px-2 py-1.5 text-sm font-semibold text-white focus:outline-none [&>option]:text-gray-900">{[...new Set([...db.accounts.map(curOf), 'LKR', cur, ...CURRENCY_CODES])].map((k) => <option key={k} value={k}>{curInfo(k).flag} {k}{k === homeCur ? ' ★' : ''}</option>)}</select>
           <button type="button" onClick={() => setTab('help')} title="Help · උදව්" aria-label="Help" className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 hover:bg-white/20"><HelpCircle size={16} /></button>
+          {!admin && <BooksPlanChip info={planInfo} onOpen={() => setTab('plan')} />}
           <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${YEAR_STATUS[status].cls}`}>{YEAR_STATUS[status].en}</span>
           <button type="button" onClick={exportXlsx} className="flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/20"><FileSpreadsheet size={13} /> Excel</button>
         </div>
@@ -190,7 +194,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
         </div>
       </div>
 
-      {!on && !admin && <div className="flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><AlertTriangle size={16} className="mt-0.5 flex-shrink-0" /><span>TaxMate Books is not active (trial ended or add-on stopped). You can see your records; to add new ones, ask TaxMate or open <b>My Plan → Add-on services</b>.</span></div>}
+      {!on && !admin && <div className="flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><AlertTriangle size={16} className="mt-0.5 flex-shrink-0" /><span>TaxMate Books is not active. You can see and download your records; to add new ones choose a plan in <button type="button" onClick={() => setTab('plan')} className="font-bold underline">Books → Plan</button> or ask TaxMate.</span></div>}
       {status !== 'open' && !admin && <div className="flex gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><Lock size={16} className="mt-0.5 flex-shrink-0" /><span>Y/A {ya} is shared with TaxMate{yrow?.shared_at ? ` on ${new Date(yrow.shared_at).toLocaleDateString('en-GB')}` : ''} and locked. Ask TaxMate if something must change.</span></div>}
 
       {/* Quick add */}
@@ -269,6 +273,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       {tab === 'home' && <BooksHome db={db} fx={fx} cur={cur} today={tday} locked={locked} admin={admin} onAdd={open} onDue={openDue} onSkipDue={skipDue} onSettings={onSettings} onTab={setTab} />}
       {tab === 'reports' && <BooksReports db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} onSettings={onSettings} clientName={client.full_name} taxView={<Reports S={S} scope={scope} />} />}
       {tab === 'help' && <BooksGuide db={db} go={guideGo} locked={locked} />}
+      {tab === 'plan' && !admin && <BooksPlanCard info={planInfo} clientId={clientId} onChanged={reloadPlan} />}
       {tab === 'plan' && <BooksPlan db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} admin={admin} onSettings={onSettings} onDue={openDue} client={client} clientId={clientId} onReload={reload} />}
       {tab === 'accounts' && <Accounts db={db} S={S} today={today} fx={fx} locked={!admin && !on} onEdit={setAccForm} />}
       {tab === 'year' && <YearEnd db={db} S={S} fx={fx} ya={ya} yrow={yrow} admin={admin} on={on} clientId={clientId} client={client} userId={userId} reload={reload} />}

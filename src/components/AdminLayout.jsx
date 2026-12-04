@@ -11,7 +11,7 @@ import { loadPayFlag } from '../lib/share';
 import {
   LayoutDashboard, Users, Calculator, FileText, Receipt,
   Bell, Settings, LogOut, Menu, X, ChevronRight,
-  MessageSquarePlus, Megaphone, Landmark, CalendarDays, MessageCircle, Activity, CreditCard, CalendarCheck, Crown, Hash, ListTree, Wallet, ListChecks, KanbanSquare, BookUser
+  MessageSquarePlus, Megaphone, Landmark, CalendarDays, MessageCircle, Activity, CreditCard, CalendarCheck, Crown, Hash, ListTree, Wallet, ListChecks, KanbanSquare, BookUser, BookOpen
 } from 'lucide-react';
 
 const nav = [
@@ -31,6 +31,7 @@ const nav = [
   { to: '/admin/invoices', icon: Receipt, label: 'Invoices' },
   { to: '/admin/payments', icon: CreditCard, label: 'Payments' },
   { to: '/admin/subscriptions', icon: Crown, label: 'Subscriptions', owner: true },
+  { to: '/admin/books', icon: BookOpen, label: 'Books Users', owner: true },   // V94
   { to: '/admin/service-requests', icon: CalendarCheck, label: 'Service Requests' },
   { to: '/admin/requests', icon: MessageSquarePlus, label: 'Update Requests' },
   { to: '/admin/updates', icon: Megaphone, label: 'Tax Updates' },
