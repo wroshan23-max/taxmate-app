@@ -1,9 +1,9 @@
 // V94 — Books → Plan: the plan running now, what is used this month, and buying 1 / 3 / 12 months
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Check, Loader2, Crown, X, Clock, Sparkles } from 'lucide-react';
+import { Check, Loader2, Crown, X, Clock, Sparkles, Repeat, AlertTriangle } from 'lucide-react';
 import { fmtRs, fmtDate } from '../../lib/supabase';
-import { myBooksPlan, buyBooksPack, cancelBooksOrder, look, packPrice, yearSaving, daysLeft } from '../../lib/booksPlans';
+import { myBooksPlan, buyBooksPack, cancelBooksOrder, look, packPrice, yearSaving, daysLeft, switchQuote, switchPlan } from '../../lib/booksPlans';
 import PayInvoiceDialog from '../PayInvoiceDialog';
 
 function Meter({ label, used, max }) {
@@ -42,6 +42,7 @@ export default function BooksPlanCard({ info, clientId, onChanged }) {
   const [months, setMonths] = useState(12);
   const [busy, setBusy] = useState(null);
   const [paying, setPaying] = useState(null);
+  const [sw, setSw] = useState(null);   // V96: { p, q } switch-now confirm
   if (!info) return null;
   const { tier, plan, usage, today } = info;
   if (tier === 'full') {
@@ -53,6 +54,21 @@ export default function BooksPlanCard({ info, clientId, onChanged }) {
   const pending = (info.orders || []).filter((o) => o.status === 'pending');
   const plans = info.plans || [];
 
+  const askSwitch = async (p) => {
+    setBusy(`sw-${p.key}`);
+    try { const q = await switchQuote(p.key); if (q.mode === 'downgrade' || q.mode === 'upgrade') setSw({ p, q }); else toast('Choose months and pay instead', { icon: 'ℹ️' }); }
+    catch (e) { toast.error(e.message); }
+    setBusy(null);
+  };
+  const doSwitch = async () => {
+    setBusy('switching');
+    try {
+      const r = await switchPlan(sw.p.key);
+      if (r.done) toast.success(`Now on ${sw.p.name} — until ${fmtDate(r.paid_until)}`); else setPaying(r.invoice);
+      setSw(null); onChanged?.();
+    } catch (e) { toast.error(e.message); }
+    setBusy(null);
+  };
   const buy = async (p) => {
     setBusy(p.key);
     try { const r = await buyBooksPack(p.key, months); setPaying(r.invoice); onChanged?.(); }
@@ -109,7 +125,7 @@ export default function BooksPlanCard({ info, clientId, onChanged }) {
       <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex-1"><div className="font-bold text-primary-900">{paidOn ? 'Renew or change plan' : 'Choose a plan'}</div>
-            <div className="text-xs text-gray-500">{paidOn ? 'Renewing adds to your days. A different plan starts now — the days left are moved across by price.' : 'The plan starts as soon as the payment is received.'}</div></div>
+            <div className="text-xs text-gray-500">{paidOn ? 'Renew adds months. Switch now changes the plan today — a cheaper plan is free (you get more days), a dearer one costs only the difference for the days left.' : 'The plan starts as soon as the payment is received.'}</div></div>
           <div className="inline-flex rounded-full bg-gray-100 p-1 text-xs font-semibold">
             {(info.packs || [1, 3, 12]).map((m) => <button key={m} type="button" onClick={() => setMonths(m)} className={`rounded-full px-3 py-1 ${months === m ? 'bg-primary-800 text-white' : 'text-gray-600'}`}>{m === 12 ? '1 year' : `${m} month${m === 1 ? '' : 's'}`}</button>)}
           </div>
@@ -124,7 +140,9 @@ export default function BooksPlanCard({ info, clientId, onChanged }) {
                 <div className="text-[11px] text-gray-500">{fmtRs(p.price)} a month{months === 12 && yearSaving(p) ? <span className="font-semibold text-emerald-600"> · save {fmtRs(yearSaving(p))}</span> : ''}</div>
                 <ul className="mt-2 flex-1 space-y-1 text-xs text-gray-600">{(p.features || []).slice(0, 4).map((x) => <li key={x} className="flex gap-1"><Check size={13} className="mt-0.5 flex-shrink-0 text-emerald-600" />{x}</li>)}</ul>
                 <button type="button" disabled={!!busy || pending.length >= 2} onClick={() => buy(p)} className={`mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-bold ${now ? 'bg-primary-800 text-white' : 'bg-gray-100 text-primary-900 hover:bg-gray-200'}`}>
-                  {busy === p.key ? <Loader2 size={14} className="animate-spin" /> : null}{now ? 'Renew' : paidOn && Number(p.price) > Number(plan?.price || 0) ? 'Upgrade' : 'Choose'}</button>
+                  {busy === p.key ? <Loader2 size={14} className="animate-spin" /> : null}{now ? `Renew · ${months === 12 ? '1 year' : `${months} mo`}` : paidOn ? `Buy ${months === 12 ? '1 year' : `${months} mo`}` : 'Choose'}</button>
+                {paidOn && !now && <button type="button" disabled={!!busy} onClick={() => askSwitch(p)} className="mt-1.5 inline-flex items-center justify-center gap-1.5 rounded-lg border-2 border-primary-200 py-1.5 text-xs font-bold text-primary-800 hover:bg-primary-50">
+                  {busy === `sw-${p.key}` ? <Loader2 size={13} className="animate-spin" /> : <Repeat size={13} />} {Number(p.price) > Number(plan?.price || 0) ? 'Upgrade now · pay the difference' : 'Switch now · free'}</button>}
               </div>
             );
           })}
@@ -132,6 +150,23 @@ export default function BooksPlanCard({ info, clientId, onChanged }) {
         <p className="mt-2 text-[11px] text-gray-400">Card, eZ Cash or bank transfer. You get an invoice and a receipt. Your records are never deleted — on the Free plan you can still see and download everything.</p>
       </div>
 
+      {sw && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={() => setSw(null)}>
+          <div className="w-full space-y-3 rounded-t-2xl bg-white p-5 shadow-2xl sm:max-w-md sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2"><Repeat size={20} className="text-primary-700" /><b className="flex-1 text-primary-900">{sw.q.mode === 'upgrade' ? `Upgrade to ${sw.p.name} now` : `Switch to ${sw.p.name} now`}</b><button type="button" onClick={() => setSw(null)} className="p-1 text-gray-400" aria-label="Close"><X size={18} /></button></div>
+            {sw.q.mode === 'downgrade' ? (
+              <p className="text-sm text-gray-700">No payment. Your <b>{sw.q.days_left} days</b> of {plan?.name} are moved to {sw.p.name} by price, so your plan now runs until <b>{fmtDate(sw.q.new_until)}</b> (instead of {fmtDate(sw.q.until_now)}). · ගෙවීමක් නැහැ — ඉතිරි දවස් අලුත් plan එකට මාරු වෙනවා.</p>
+            ) : (
+              <p className="text-sm text-gray-700">Pay <b>{fmtRs(sw.q.price)}</b> — only the difference for your <b>{sw.q.days_left} days</b> left. {sw.p.name} starts as soon as it is paid and runs to <b>{fmtDate(sw.q.until_now)}</b>, the same end date as now. · ඉතිරි දවස් වලට වෙනස විතරයි ගෙවන්නේ.</p>
+            )}
+            {sw.q.family_members > 0 && Number(sw.q.members_after) < sw.q.family_members && (
+              <div className="flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"><AlertTriangle size={15} className="mt-0.5 flex-shrink-0" /><span><b>{sw.q.family_members} family member{sw.q.family_members === 1 ? '' : 's'}</b> will still see the shared accounts but can no longer add entries on {sw.p.name}. · පවුලේ අයට අලුතින් record කරන්න බැරි වෙනවා.</span></div>
+            )}
+            <div className="flex justify-end gap-2 pt-1"><button type="button" onClick={() => setSw(null)} className="btn-secondary text-sm">Cancel</button>
+              <button type="button" disabled={busy === 'switching'} onClick={doSwitch} className="btn-primary text-sm">{busy === 'switching' ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} {sw.q.mode === 'upgrade' ? `Pay ${fmtRs(sw.q.price)}` : `Switch to ${sw.p.name}`}</button></div>
+          </div>
+        </div>
+      )}
       {paying && <PayInvoiceDialog invoice={paying} clientId={clientId} onClose={() => setPaying(null)} onSubmitted={onChanged} />}
     </div>
   );

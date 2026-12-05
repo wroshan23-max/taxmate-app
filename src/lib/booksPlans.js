@@ -55,6 +55,9 @@ export async function publicBooksPlans() {
 export const myBooksPlan = () => rpc('my_books_plan');
 export const buyBooksPack = (plan, months) => rpc('buy_books_pack', { p_plan: plan, p_months: months });
 export const cancelBooksOrder = (id) => rpc('cancel_my_books_order', { p_order: id });
+// V96: switch plan now — downgrade free (days moved by price), upgrade = pay the difference for the days left
+export const switchQuote = (plan) => rpc('books_switch_quote', { p_plan: plan }).catch((e) => { if (/V94/.test(e.message)) throw new Error('Run the V96 script (switch plan) in Supabase first.'); throw e; });
+export const switchPlan = (plan) => rpc('books_switch_plan', { p_plan: plan });
 
 /** Sign up at /books (portal-admin function creates the login), then sign in */
 export async function booksSignup(p) {
