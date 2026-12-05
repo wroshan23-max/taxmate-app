@@ -114,7 +114,7 @@ export default function BooksPlanCard({ info, clientId, onChanged }) {
             {(info.packs || [1, 3, 12]).map((m) => <button key={m} type="button" onClick={() => setMonths(m)} className={`rounded-full px-3 py-1 ${months === m ? 'bg-primary-800 text-white' : 'text-gray-600'}`}>{m === 12 ? '1 year' : `${m} month${m === 1 ? '' : 's'}`}</button>)}
           </div>
         </div>
-        <div className="mt-3 grid gap-3 md:grid-cols-3">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {plans.map((p) => {
             const pl = look(p.key), now = tier === p.key;
             return (

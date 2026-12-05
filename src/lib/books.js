@@ -321,6 +321,7 @@ const ENT_COLS = 'id, client_id, ya, entry_date, kind, direction, amount, curren
 const ACC_COLS_V88 = ACC_COLS.replace(' currency,', '');
 const ENT_COLS_V88 = ENT_COLS.replace(' currency, fx_rate, amount_lkr, to_amount, to_currency, fee, recurring_id,', '');
 let v89 = true;   // false until the V89 script has run (the columns are missing) — Books still works in rupees
+let v95 = true;   // V95: entries keep who recorded them (created_by) — false until the V95 script has run
 const noV89 = (e) => /column .*(currency|fx_rate|amount_lkr|to_amount|fee|recurring_id)/.test(e?.message || '');
 
 export async function loadBooks(clientId) {
@@ -334,7 +335,9 @@ export async function loadBooks(clientId) {
   // entries in pages of 1000 (PostgREST limit)
   const entries = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from('books_entries').select(v89 ? ENT_COLS : ENT_COLS_V88).eq('client_id', clientId).order('entry_date').order('created_at').range(from, from + 999);
+    const cols = (v89 ? ENT_COLS : ENT_COLS_V88) + (v95 ? ', created_by' : '');
+    const { data, error } = await supabase.from('books_entries').select(cols).eq('client_id', clientId).order('entry_date').order('created_at').range(from, from + 999);
+    if (error && v95 && /created_by/.test(error.message || '')) { v95 = false; from -= 1000; continue; }
     if (error) fail(error);
     entries.push(...(data || []));
     if (!data || data.length < 1000) break;
@@ -372,7 +375,7 @@ export async function saveEntry(clientId, e) {
     row.recurring_id = e.recurring_id || null;
   }
   const q = e.id ? supabase.from('books_entries').update(row).eq('id', e.id) : supabase.from('books_entries').insert(row);
-  const { data, error } = await q.select(v89 ? ENT_COLS : ENT_COLS_V88).single();
+  const { data, error } = await q.select((v89 ? ENT_COLS : ENT_COLS_V88) + (v95 ? ', created_by' : '')).single();
   if (error) fail(error);
   return data;
 }

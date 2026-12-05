@@ -204,6 +204,7 @@ function PlansEditor({ cfg, onSaved }) {
           <label className="text-xs font-semibold text-gray-600">Rs. / year<input type="number" min={0} className="input mt-1 text-sm" value={p.annual} onChange={(e) => setPlan(i, { annual: num(e.target.value) })} /></label>
           <label className="text-xs font-semibold text-gray-600">Accounts<input type="number" min={1} className="input mt-1 text-sm" value={p.accounts} onChange={(e) => setPlan(i, { accounts: Math.max(1, num(e.target.value)) })} /></label>
           <label className="flex items-center gap-1 pt-5 text-xs font-semibold"><input type="checkbox" checked={!!p.multi_currency} onChange={(e) => setPlan(i, { multi_currency: e.target.checked })} /> Many currencies</label>
+          <label className="text-xs font-semibold text-gray-600">Family members<input type="number" min={0} max={10} className="input mt-1 text-sm" value={p.members || 0} onChange={(e) => setPlan(i, { members: Math.min(10, num(e.target.value)) })} /></label>
           <label className="text-xs font-semibold text-gray-600 sm:col-span-6">Tagline<input className="input mt-1 text-sm" value={p.tagline || ''} onChange={(e) => setPlan(i, { tagline: e.target.value })} /></label>
           <label className="text-xs font-semibold text-gray-600 sm:col-span-6">Features (one per line)<textarea rows={3} className="input mt-1 text-sm" value={(p.features || []).join('\n')} onChange={(e) => setPlan(i, { features: e.target.value.split('\n').slice(0, 8) })} /></label>
         </div>

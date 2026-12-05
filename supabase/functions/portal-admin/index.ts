@@ -6,6 +6,7 @@
 //
 //  Public actions (token based):  accept_invite, reset_password
 //  Public (V94): books_signup — anyone signs up for TaxMate Books at /books
+//  V95: books_join (public, invite link) · books_family_login (signed-in family Admin)
 //  Admin actions (caller must be an admin): list_users, set_role, delete_user
 //  V70: set_role / delete_user need a full admin (not staff)
 //  V86: create_temp_login / reset_temp_password — client login with a one-time (temporary) password;
@@ -124,6 +125,56 @@ Deno.serve(async (req) => {
         return reply({ error: /function/i.test(e2.message) ? 'Sign-up is not ready yet. Please try again later.' : e2.message });
       }
       return reply({ ok: true, email, trial_ends: res?.trial_ends ?? null, trial_plan: res?.trial_plan ?? null });
+    }
+
+    // ── Public (V95): join a family's TaxMate Books from an invite link, as a new person ──
+    if (action === 'books_join') {
+      const p = body?.p ?? {};
+      if (p.website) return reply({ ok: true });
+      const token = String(p.token ?? '');
+      const email = String(p.email ?? '').trim().toLowerCase();
+      const password = String(p.password ?? '');
+      const fullName = String(p.full_name ?? '').trim().slice(0, 120);
+      if (!UUID_RE.test(token)) return reply({ error: 'This invite link is not valid.' });
+      if (fullName.length < 2) return reply({ error: 'Please enter your name.' });
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) return reply({ error: 'Please check the email address.' });
+      if (password.length < 8 || password.length > 72) return reply({ error: 'Password must be at least 8 characters.' });
+      const { data: info } = await admin.rpc('books_invite_info', { p_token: token });
+      if (!info || info.status !== 'invited') return reply({ error: info?.status === 'expired' ? 'This invite link has expired. Ask for a new one.' : info?.status === 'active' ? 'This invite was already used. Please sign in.' : 'This invite link is not valid.' });
+      const { data: created, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: fullName } });
+      if (error || !created?.user) {
+        const exists = /already|registered|exists/i.test(error?.message ?? '');
+        return reply({ error: exists ? 'You already have an account — sign in, then open the invite link again.' : (error?.message ?? 'Could not create the account.') });
+      }
+      const { error: e2 } = await admin.rpc('_books_join_new', { p_user: created.user.id, p_token: token, p: { full_name: fullName, email, mobile: String(p.mobile ?? '').slice(0, 30) } });
+      if (e2) { await admin.auth.admin.deleteUser(created.user.id); return reply({ error: e2.message }); }
+      return reply({ ok: true, email });
+    }
+
+    // ── Signed in (V95): a Books family Admin creates a login for a family member (temporary password) ──
+    if (action === 'books_family_login') {
+      const jwt0 = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+      const { data: me0 } = await admin.auth.getUser(jwt0);
+      if (!me0?.user) return reply({ error: 'Please sign in again.' });
+      const p = body?.p ?? {};
+      const email = String(p.email ?? '').trim().toLowerCase();
+      const fullName = String(p.full_name ?? '').trim().slice(0, 60);
+      if (fullName.length < 1) return reply({ error: 'Enter the family member’s name.' });
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) return reply({ error: 'Please check the email address.' });
+      const password = tempPassword();
+      const { data: created, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: fullName } });
+      if (error || !created?.user) {
+        const exists = /already|registered|exists/i.test(error?.message ?? '');
+        return reply({ error: exists ? 'This email already has an account — send them an invite link instead.' : (error?.message ?? 'Could not create the login.') });
+      }
+      const { error: e2 } = await admin.rpc('_books_family_add_login', {
+        p_owner_user: me0.user.id, p_user: created.user.id,
+        p: { full_name: fullName, email, relation: String(p.relation ?? '').slice(0, 30), role: p.role === 'viewer' ? 'viewer' : 'member',
+             account_ids: Array.isArray(p.account_ids) ? p.account_ids.filter((x: unknown) => UUID_RE.test(String(x))) : [], see_all: p.see_all !== false,
+             monthly_limit: Number(p.monthly_limit) > 0 ? Number(p.monthly_limit) : null },
+      });
+      if (e2) { await admin.auth.admin.deleteUser(created.user.id); return reply({ error: e2.message }); }
+      return reply({ ok: true, email, password });
     }
 
     // ── Public: set a new password from a reset link ──

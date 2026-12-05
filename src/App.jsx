@@ -59,6 +59,7 @@ const AdminPayments = lazyPage(() => import('./pages/admin/Payments'));
 const AdminSubscriptions = lazyPage(() => import('./pages/admin/Subscriptions'));
 const AdminBooksUsers = lazyPage(() => import('./pages/admin/BooksUsers'));   // V94
 const BooksLanding = lazyPage(() => import('./pages/BooksLanding'));   // V94 public sign-up
+const BooksJoin = lazyPage(() => import('./pages/BooksJoin'));   // V95 family invite
 const ClientPlan = lazyPage(() => import('./pages/client/ClientPlan'));
 const ClientPayroll = lazyPage(() => import('./pages/client/ClientPayroll'));
 const ServiceRequests = lazyPage(() => import('./pages/admin/ServiceRequests'));
@@ -229,6 +230,7 @@ export default function App() {
       <Route path="/join/:code" element={<Register />} />
       <Route path="/calculator" element={<PublicCalculator />} />
       <Route path="/books" element={<BooksLanding />} />
+      <Route path="/books/join/:token" element={<BooksJoin />} />
       <Route path="/ird-codes" element={<PublicIrdCodes />} />
       <Route path="/activity-codes" element={<PublicActivityCodes />} />
       <Route path="/verify/:ref" element={<VerifyLetter />} />

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   BookOpen, Plus, Minus, ArrowLeftRight, MoreHorizontal, Loader2, Search, Wallet, BarChart3, Landmark, Send, Lock, Unlock, CheckCircle2,
-  Paperclip, Pencil, Archive, Download, FileSpreadsheet, Info, AlertTriangle, X, Check, Home, Target, HelpCircle,
+  Paperclip, Pencil, Archive, Download, FileSpreadsheet, Info, AlertTriangle, X, Check, Home, Target, HelpCircle, Users,
 } from 'lucide-react';
 import EntryForm, { MoneyBox } from './EntryForm';
 import BooksHome from './BooksHome';
@@ -14,6 +14,8 @@ import BooksPlan from './BooksPlan';
 import BooksGuide from './BooksGuide';
 import BooksPlanCard, { BooksPlanChip, useBooksPlan } from './BooksPlanCard';
 import InstallAppCard from '../InstallAppCard';
+import BooksFamily from './BooksFamily';
+import { loadFamily, peopleOf, whoOf } from '../../lib/booksFamily';
 import {
   KINDS, SCOPES, ACCOUNT_KINDS, MONTHS, catOf, balances, summarize, shareSnapshot, yearList, currentYA, yaStart, yaEnd, todayISO,
   loadBooks, saveBookAccount, deleteBookAccount, saveBookSettings, shareYear, adminYear, toIncomeSheet, toAssetStatement, mergeAssetStatement,
@@ -38,14 +40,20 @@ function headerCards(H, scope) {
 }
 const urlParam = (k) => { try { return new URLSearchParams(window.location.search).get(k); } catch { return null; } };
 
-/** role 'client' | 'admin'. on = add-on active (client can write). */
-export default function BooksApp({ clientId, client = {}, role = 'client', on = true, userId }) {
-  const [planInfo, reloadPlan] = useBooksPlan(role === 'client');   // V94 Free / paid plans
+/** role 'client' | 'admin'. on = add-on active (client can write). member = V95 family member mode { owner_name, role } (clientId = the family Admin's). */
+export default function BooksApp({ clientId, client = {}, role = 'client', on = true, userId, member = null, onLeftFamily }) {
+  const memberMode = !!member;
+  const [planInfo, reloadPlan] = useBooksPlan(role === 'client' && !memberMode);   // V94 Free / paid plans
   const admin = role === 'admin';
+  // V95 family: who recorded what
+  const [fam, setFam] = useState(null);
+  const reloadFam = () => loadFamily(memberMode || admin ? clientId : null).then(setFam);
+  useEffect(() => { reloadFam(); }, [clientId, memberMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const people = useMemo(() => (fam && (fam.members || []).some((m) => m.status === 'active') ? peopleOf(fam) : null), [fam]);
   const [db, setDb] = useState(null);
   const [ya, setYa] = useState(currentYA());
   const [scope, setScope] = useState('all');
-  const [tab, setTab] = useState(() => (['home', 'entries', 'reports', 'plan', 'accounts', 'year', 'help'].includes(urlParam('tab')) ? urlParam('tab') : 'home'));
+  const [tab, setTab] = useState(() => (['home', 'entries', 'reports', 'plan', 'family', 'accounts', 'year', 'help'].includes(urlParam('tab')) ? urlParam('tab') : 'home'));
   const [fx, setFx] = useState(null);
   const [curPick, setCurPick] = useState(null);
   const [form, setForm] = useState(null);
@@ -74,7 +82,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
   const years = useMemo(() => (db ? yearList(db.entries) : [ya]), [db, ya]);
   const yrow = db?.years.find((y) => y.ya === ya);
   const status = yrow?.status || 'open';
-  const locked = !admin && (status !== 'open' || !on);
+  const locked = !admin && (status !== 'open' || !on || member?.role === 'viewer');
   const custom = useMemo(() => db?.settings?.categories || [], [db]);
   const S = useMemo(() => (db ? summarize(ya, db.accounts, db.entries, custom, fx) : null), [db, ya, custom, fx]);
   const today = useMemo(() => (db ? balances(db.accounts, db.entries, todayISO()) : {}), [db]);
@@ -135,7 +143,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       }
     } catch (e) { toast.error(e.message); }
   };
-  const onSettings = async (data) => { await saveBookSettings(clientId, data); if (data.display_currency !== db.settings?.display_currency) setCurPick(null); setDb((d) => ({ ...d, settings: data })); };
+  const onSettings = async (data) => { if (memberMode) { setDb((d) => ({ ...d, settings: data })); return; } await saveBookSettings(clientId, data); if (data.display_currency !== db.settings?.display_currency) setCurPick(null); setDb((d) => ({ ...d, settings: data })); };
   const st = db.settings || {};
   // repeating entries: add from Home (opens the form on the due date) / skip to the next date
   const openDue = (r) => setForm({ ...r.template, id: undefined, entry_date: r.next, recurring_id: r.id, fx_rate: undefined });
@@ -157,7 +165,9 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
     downloadXlsx(`TaxMate_Books_${ya.replace('/', '-')}_${(client.full_name || 'client').replace(/\s+/g, '_')}.xlsx`, [{ name: 'Entries', rows, freeze: 3, widths: [11, 18, 12, 28, 18, 18, 22, 12, 28, 8, 13, 13, 12, 12, 13, 14, 10] }, { name: 'Accounts', rows: acc, widths: [24, 14, 14, 8, 18, 16, 16, 16, 12, 14] }, { name: 'Summary', rows: sum, freeze: 3, widths: [20, 12, 30, ...Array(12).fill(11), 13] }]);
   };
 
-  const TABS = [['home', 'Home', Home], ['entries', 'Entries', Wallet], ['reports', 'Reports', BarChart3], ['plan', 'Plan', Target], ['accounts', 'Accounts', Landmark], ['year', 'Year end', Send], ['help', 'Help · උදව්', HelpCircle]];
+  const TABS = memberMode
+    ? [['home', 'Home', Home], ['entries', 'Entries', Wallet], ['reports', 'Reports', BarChart3], ['family', 'Family', Users], ['help', 'Help · උදව්', HelpCircle]]
+    : [['home', 'Home', Home], ['entries', 'Entries', Wallet], ['reports', 'Reports', BarChart3], ['plan', 'Plan', Target], ...(admin ? [] : [['family', 'Family', Users]]), ['accounts', 'Accounts', Landmark], ['year', 'Year end', Send], ['help', 'Help · උදව්', HelpCircle]];
   // V90: the currency picked at the top becomes the client's default (home) currency — Books opens in it next time
   const homeCur = st.display_currency || null;
   const pickCur = async (c) => {
@@ -177,7 +187,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
         <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-gold-500/20 blur-2xl" />
         <div className="relative flex flex-wrap items-center gap-3">
           <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-white/15"><BookOpen size={22} className="text-gold-400" /></div>
-          <div className="min-w-0 flex-1 basis-40"><div className="text-lg font-bold">TaxMate Books</div><div className="hidden text-xs text-primary-100 sm:block">Daily income & expenses — business and personal kept apart · දෛනික ගිණුම්</div></div>
+          <div className="min-w-0 flex-1 basis-40"><div className="text-lg font-bold">TaxMate Books</div><div className={`${memberMode ? '' : 'hidden sm:block'} text-xs text-primary-100`}>{memberMode ? `👪 ${member.owner_name}'s family books · ${member.role === 'viewer' ? 'view only' : 'you record your own spending'}` : 'Daily income & expenses — business and personal kept apart · දෛනික ගිණුම්'}</div></div>
           <select value={ya} onChange={(e) => setYa(e.target.value)} className="rounded-lg border-0 bg-white/15 px-2 py-1.5 text-sm font-semibold text-white focus:outline-none [&>option]:text-gray-900">{years.map((y) => <option key={y} value={y}>Y/A {y}</option>)}</select>
           <select value={cur} onChange={(e) => pickCur(e.target.value)} title={admin ? 'Show totals in (for this visit)' : 'My currency — becomes the default'} aria-label="Currency" className="rounded-lg border-0 bg-white/15 px-2 py-1.5 text-sm font-semibold text-white focus:outline-none [&>option]:text-gray-900">{[...new Set([...db.accounts.map(curOf), 'LKR', cur, ...CURRENCY_CODES])].map((k) => <option key={k} value={k}>{curInfo(k).flag} {k}{k === homeCur ? ' ★' : ''}</option>)}</select>
           <button type="button" onClick={() => setTab('help')} title="Help · උදව්" aria-label="Help" className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 hover:bg-white/20"><HelpCircle size={16} /></button>
@@ -256,7 +266,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
                         <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-gray-100 text-base">{c.emoji}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold text-gray-800">{c.en}{['asset', 'investment', 'loan'].includes(e.kind) ? <span className="font-normal text-gray-500"> · {KINDS[e.kind][e.direction]}</span> : ''}{e.party ? <span className="font-normal text-gray-500"> · {e.party}</span> : ''}</span>
-                          <span className="block truncate text-[11px] text-gray-500">{e.kind === 'transfer' ? `${accName(e.account_id)} → ${accName(e.to_account_id)}` : accName(e.account_id)} · <span className={e.scope === 'business' ? 'text-indigo-600' : 'text-teal-600'}>{SCOPES[e.scope].en}</span>{e.description ? ` · ${e.description}` : ''}{Number(e.tax_deducted) ? ` · tax ${fm(e.tax_deducted)}` : ''}</span>
+                          <span className="block truncate text-[11px] text-gray-500">{e.kind === 'transfer' ? `${accName(e.account_id)} → ${accName(e.to_account_id)}` : accName(e.account_id)} · <span className={e.scope === 'business' ? 'text-indigo-600' : 'text-teal-600'}>{SCOPES[e.scope].en}</span>{e.description ? ` · ${e.description}` : ''}{Number(e.tax_deducted) ? ` · tax ${fm(e.tax_deducted)}` : ''}{people && <span className="font-semibold" style={{ color: whoOf(people, e)?.color }}> · by {whoOf(people, e)?.name}</span>}</span>
                         </span>
                         {e.doc_id && <Paperclip size={13} className="flex-shrink-0 text-gray-400" />}
                         <span className={`flex-shrink-0 text-right text-sm font-bold tabular-nums ${kindTxt[e.kind]}`}>{sign(e)}{money(e.amount, e.currency || 'LKR')}
@@ -276,13 +286,15 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       {tab === 'home' && <BooksHome db={db} fx={fx} cur={cur} today={tday} locked={locked} admin={admin} onAdd={open} onDue={openDue} onSkipDue={skipDue} onSettings={onSettings} onTab={setTab} />}
       {tab === 'reports' && <BooksReports db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} onSettings={onSettings} clientName={client.full_name} taxView={<Reports S={S} scope={scope} />} />}
       {tab === 'help' && <BooksGuide db={db} go={guideGo} locked={locked} />}
+      {tab === 'family' && (fam ? <BooksFamily fam={fam} db={db} fx={fx} cur={cur} people={people} settings={st} onSettings={onSettings} onReloadFamily={reloadFam} onTab={setTab} onLeft={onLeftFamily} />
+        : <div className="card p-6 text-sm text-gray-500">Family members open after the V95 update. · පවුලේ සාමාජිකයන් ඉක්මනින්.</div>)}
       {tab === 'plan' && !admin && <BooksPlanCard info={planInfo} clientId={clientId} onChanged={reloadPlan} />}
       {tab === 'plan' && <BooksPlan db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} admin={admin} onSettings={onSettings} onDue={openDue} client={client} clientId={clientId} onReload={reload} />}
       {tab === 'accounts' && <Accounts db={db} S={S} today={today} fx={fx} locked={!admin && !on} onEdit={setAccForm} />}
       {tab === 'year' && <YearEnd db={db} S={S} fx={fx} ya={ya} yrow={yrow} admin={admin} on={on} clientId={clientId} client={client} userId={userId} reload={reload} />}
 
       {form && <EntryForm entry={form} accounts={db.accounts} settings={db.settings} onSettings={onSettings} clientId={clientId} role={role} userId={userId} v89={db.v89 !== false}
-        locked={!admin && (!on || (form.ya ? (db.years.find((y) => y.ya === form.ya)?.status || 'open') !== 'open' : status !== 'open'))}
+        locked={!admin && (!on || member?.role === 'viewer' || (memberMode && form.id && form.created_by && form.created_by !== userId) || (form.ya ? (db.years.find((y) => y.ya === form.ya)?.status || 'open') !== 'open' : status !== 'open'))}
         onSaved={saved} onDeleted={(id) => { setDb((d) => ({ ...d, entries: d.entries.filter((x) => x.id !== id) })); setForm(null); toast.success('Deleted'); }} onClose={() => setForm(null)} />}
       {accForm && <AccountForm acc={accForm} clientId={clientId} hasEntries={!!accForm.id && db.entries.some((e) => e.account_id === accForm.id || e.to_account_id === accForm.id)} v89={db.v89 !== false} onClose={() => setAccForm(null)} onSaved={(row) => { setDb((d) => ({ ...d, accounts: [...d.accounts.filter((a) => a.id !== row.id), row] })); setAccForm(null); toast.success('Account saved'); }}
         onDeleted={(id) => { setDb((d) => ({ ...d, accounts: d.accounts.filter((a) => a.id !== id) })); setAccForm(null); }} />}

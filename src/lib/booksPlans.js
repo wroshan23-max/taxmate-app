@@ -12,6 +12,7 @@ export const PLAN_LOOK = {
   free:     { emoji: '🌱', grad: 'from-slate-500 to-slate-700', ring: 'ring-slate-300', chip: 'bg-slate-100 text-slate-700' },
   personal: { emoji: '💙', grad: 'from-sky-500 to-blue-700', ring: 'ring-sky-300', chip: 'bg-sky-100 text-sky-800' },
   global:   { emoji: '🌏', grad: 'from-violet-500 to-indigo-700', ring: 'ring-violet-300', chip: 'bg-violet-100 text-violet-800' },
+  family:   { emoji: '👪', grad: 'from-pink-500 to-rose-600', ring: 'ring-pink-300', chip: 'bg-pink-100 text-pink-800' },
   business: { emoji: '🏪', grad: 'from-amber-500 to-orange-600', ring: 'ring-amber-300', chip: 'bg-amber-100 text-amber-900' },
   full:     { emoji: '⭐', grad: 'from-emerald-500 to-teal-700', ring: 'ring-emerald-300', chip: 'bg-emerald-100 text-emerald-800' },
 };
@@ -26,6 +27,8 @@ export const DEFAULT_BOOKS_PLANS = {
       tagline: 'For your own money — every rupee in and out', features: ['Up to 5 money accounts', 'Unlimited entries', 'Budgets, savings goals and charts', 'Repeating entries and reminders', 'Backup to Excel any time'] },
     { key: 'global', name: 'Global', si: 'විදේශ', price: 990, annual: 9900, accounts: 15, entries_month: 0, multi_currency: true, active: true,
       tagline: 'Working abroad? Dollars, dirhams, euros and rupees together', features: ['Everything in Personal', 'Up to 15 accounts in any currency', 'Daily exchange rates', 'Money sent home — amount, rate and fee', 'Reports in the currency you choose'] },
+    { key: 'family', name: 'Family', si: 'පවුල', price: 1490, annual: 14900, accounts: 20, entries_month: 0, multi_currency: true, members: 4, active: true,
+      tagline: 'The whole family records in one place — you see who spent what', features: ['Everything in Global', 'You + 4 family members', 'Choose which accounts each one sees', 'Monthly limits and big-spend alerts', 'Family savings goals'] },
     { key: 'business', name: 'Business', si: 'ව්‍යාපාරික', price: 2490, annual: 24900, accounts: 50, entries_month: 0, multi_currency: true, active: true,
       tagline: 'Shop, freelance or small business — kept apart from home money', features: ['Everything in Global', 'Up to 50 accounts', 'Business and personal kept separate', 'Year-end figures ready for your tax return', 'Priority help from TaxMate'] },
   ],

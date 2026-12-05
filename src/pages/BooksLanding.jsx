@@ -127,7 +127,7 @@ export default function BooksLanding() {
               {[[false, 'Monthly'], [true, 'Yearly · 2 months free']].map(([v, l]) => <button key={l} type="button" onClick={() => setYearly(v)} className={`rounded-full px-3 py-1.5 ${yearly === v ? 'bg-primary-800 text-white' : 'text-gray-600'}`}>{l}</button>)}
             </div>
           </div>
-          <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <PlanBox k="free" name={cfg.free?.name || 'Free'} si={cfg.free?.si || 'නොමිලේ'} price={0} per="for ever" tagline="Try the habit — no card needed"
               features={[`${cfg.free?.accounts ?? 1} money account${(cfg.free?.accounts ?? 1) === 1 ? '' : 's'}`, `${cfg.free?.entries_month ?? 50} entries a month`, ...FREE_FEATURES.slice(2)]} onPick={toForm} />
             {plans.map((p) => (

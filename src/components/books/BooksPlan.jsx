@@ -37,7 +37,7 @@ export default function BooksPlan({ db, fx, cur, today, locked, admin, onSetting
   };
   const saveGoal = async () => {
     if (!gForm.name?.trim() || !(Number(gForm.target) > 0)) return toast.error('Give the goal a name and a target amount');
-    const g = { id: gForm.id || newId(), name: gForm.name.trim().slice(0, 40), emoji: gForm.emoji || '🎯', target: Number(gForm.target), currency: gForm.currency || cur, account_ids: gForm.account_ids || [], saved: gForm.saved || '', by: gForm.by || '' };
+    const g = { id: gForm.id || newId(), name: gForm.name.trim().slice(0, 40), emoji: gForm.emoji || '🎯', target: Number(gForm.target), currency: gForm.currency || cur, account_ids: gForm.account_ids || [], saved: gForm.saved || '', by: gForm.by || '', family: !!gForm.family };
     if (await save({ goals: [...(s.goals || []).filter((x) => x.id !== g.id), g] }, 'Goal saved')) setGForm(null);
     return null;
   };
@@ -105,6 +105,7 @@ export default function BooksPlan({ db, fx, cur, today, locked, admin, onSetting
               <label className="text-xs font-semibold text-gray-600">Saved elsewhere <span className="font-normal text-gray-400">(optional, {gForm.currency})</span><div className="mt-1"><MoneyBox cur={gForm.currency} value={gForm.saved} onChange={(v) => setGForm({ ...gForm, saved: v })} /></div></label>
               <label className="text-xs font-semibold text-gray-600">Reach it by <span className="font-normal text-gray-400">(optional)</span><input type="date" className="input mt-1 text-sm" min={today} value={gForm.by || ''} onChange={(e) => setGForm({ ...gForm, by: e.target.value })} /></label>
             </div>
+            <label className="flex items-center gap-2 text-xs text-gray-700"><input type="checkbox" className="h-4 w-4" checked={!!gForm.family} onChange={(e) => setGForm({ ...gForm, family: e.target.checked })} /> 👪 Family goal — family members can see it and help reach it · පවුලේ අයටත් පේනවා</label>
             <div className="flex gap-1">
               <button type="button" disabled={busy} onClick={saveGoal} className="btn-primary text-xs">{busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Save</button>
               {gForm.id && <button type="button" disabled={busy} onClick={async () => { if (!window.confirm('Remove this goal?')) return; if (await save({ goals: (s.goals || []).filter((x) => x.id !== gForm.id) }, 'Removed')) setGForm(null); }} className="btn-secondary text-xs text-red-600"><Trash2 size={13} /> Remove</button>}
