@@ -14,6 +14,7 @@ import BooksPlan from './BooksPlan';
 import BooksGuide from './BooksGuide';
 import BooksPlanCard, { BooksPlanChip, useBooksPlan } from './BooksPlanCard';
 import InstallAppCard from '../InstallAppCard';
+import VerifyEmailBanner from './VerifyEmailBanner';
 import BooksFamily from './BooksFamily';
 import BooksInvoices from './BooksInvoices';
 import { loadFamily, peopleOf, whoOf } from '../../lib/booksFamily';
@@ -212,6 +213,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       {!on && !admin && <div className="flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><AlertTriangle size={16} className="mt-0.5 flex-shrink-0" /><span>TaxMate Books is not active. You can see and download your records; to add new ones choose a plan in <button type="button" onClick={() => setTab('plan')} className="font-bold underline">Books → Plan</button> or ask TaxMate.</span></div>}
       {status !== 'open' && !admin && <div className="flex gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><Lock size={16} className="mt-0.5 flex-shrink-0" /><span>Y/A {ya} is shared with TaxMate{yrow?.shared_at ? ` on ${new Date(yrow.shared_at).toLocaleDateString('en-GB')}` : ''} and locked. Ask TaxMate if something must change.</span></div>}
 
+      {!admin && <VerifyEmailBanner />}
       {!admin && <InstallAppCard title="Get TaxMate Books on your phone" subtitle="Record income and spending in seconds from your home screen · phone එකට app එක දාගන්න" storageKey="tm_install_books" />}
 
       {/* Quick add */}

@@ -149,6 +149,7 @@ export default function BooksLanding() {
                 <h2 className="text-xl font-black text-primary-900">Welcome to TaxMate Books!</h2>
                 <p className="text-sm text-gray-600">Your account is ready{done.trial_ends ? <> — <b>{trialPlan?.name || 'all features'}</b> free until <b>{done.trial_ends}</b></> : ''}.</p>
                 <p className="text-sm text-gray-500">ඔබේ ගිණුම සූදානම්.</p>
+                {done.mailed && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">📧 We emailed <b>{done.email}</b> — tap <b>Confirm my email</b> in it (check Spam too). · Email එකේ link එක ඔබන්න.</p>}
                 <div className="text-left"><InstallAppCard always light title="Put TaxMate Books on your phone" subtitle="One tap from your home screen — record money in seconds · phone එකට app එක දාගන්න" /></div>
                 <Link to="/client/books?tab=help" className="btn-primary inline-flex">Open my Books <ArrowRight size={16} /></Link>
               </div>

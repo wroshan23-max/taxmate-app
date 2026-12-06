@@ -503,6 +503,7 @@ const EMAIL_TYPES = [
   ['documents', '📤', 'Documents needed', 'Return started but nothing uploaded after 7 and 21 days.'],
   ['reminders', '🔔', 'Your reminders', 'Reminders you add for a client or all clients — the day before.'],
   ['messages', '💬', 'Unread messages', 'When your message is unread for 24 hours (once a day).'],
+  ['books', '📒', 'TaxMate Books plans', 'Trial ends (3 days and 1 day before, and the day after) and plan ends (7 days and 1 day before, and the day after). Checked every 15 minutes from 8 am. Payment receipts, welcome, confirm-email and password emails always go.'],
 ];
 function EmailTab() {
   const [cfg, setCfg] = useState(null);
@@ -540,7 +541,7 @@ function EmailTab() {
     setBusy(null);
   };
   if (!cfg) return <div className="card p-6 text-gray-400 text-sm">Loading…</div>;
-  const types = { due_dates: true, invoices: true, documents: true, reminders: true, messages: true, ...(cfg.types ?? {}) };
+  const types = { due_dates: true, invoices: true, documents: true, reminders: true, messages: true, books: true, ...(cfg.types ?? {}) };
   const ready = status?.provider && cfg.from_email;
   return (
     <div className="grid lg:grid-cols-[1.2fr_1fr] gap-5 items-start">

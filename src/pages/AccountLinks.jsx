@@ -9,7 +9,7 @@ import { Eye, EyeOff, Loader2, KeyRound } from 'lucide-react';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATUS_MSG = {
   used: 'This link was already used. Please sign in with your email and password.',
-  expired: 'This link has expired. Please ask TaxMate for a new one.',
+  expired: 'This link has expired. On the sign-in page tap “Forgot password?” to get a new one, or ask TaxMate.',
   revoked: 'This link was cancelled. Please ask TaxMate for a new one.',
   missing: 'This link is not valid. Please check you opened the full link, or ask TaxMate for a new one.',
 };

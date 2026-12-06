@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { BookOpen, Search, Loader2, Copy, Gift, Users, TrendingUp, Sparkles, Settings as SettingsIcon, Save, ExternalLink, X, MessageCircle, ChevronDown, ChevronUp } from 'lucide-react';
-import { fmtRs, fmtDate } from '../../lib/supabase';
+import { supabase, fmtRs, fmtDate } from '../../lib/supabase';
 import { adminBooksSubs, adminBooksGrant, adminBooksConvert, loadBooksPlansCfg, saveBooksPlansCfg, look, planName, daysLeft, DEFAULT_BOOKS_PLANS } from '../../lib/booksPlans';
 
 const todaySL = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
@@ -21,11 +21,13 @@ export default function BooksUsers() {
   const [q, setQ] = useState('');
   const [gift, setGift] = useState(null);
   const [showPlans, setShowPlans] = useState(false);
+  const [unverified, setUnverified] = useState(() => new Set());   // V98: signed up, email not confirmed yet
   const today = todaySL();
 
   const load = () => {
     adminBooksSubs().then((r) => { setRows(r || []); setErr(''); }).catch((e) => { setErr(e.message); setRows([]); });
     loadBooksPlansCfg().then(setCfg).catch(() => {});
+    supabase.rpc('admin_books_unverified').then(({ data }) => setUnverified(new Set(data || [])));
   };
   useEffect(() => { load(); }, []);
 
@@ -100,7 +102,7 @@ export default function BooksUsers() {
                       <td className="px-4 py-2">
                         <Link to={`/admin/clients/${r.client_id}?tab=books`} className="inline-flex items-center gap-1 font-semibold text-primary-700 hover:underline">{r.full_name} <ExternalLink size={11} /></Link>
                         <div className="text-[11px] text-gray-500">{[r.email, r.mobile, r.country].filter(Boolean).join(' · ')}</div>
-                        <div className="text-[10px] text-gray-400">{r.books_only ? '📒 Signed up' : '🧾 Tax client'} {ago(r.created_at)}{r.heard ? ` · via ${r.heard}` : ''}{r.ref_code ? ` · ref ${r.ref_code}` : ''}</div>
+                        <div className="text-[10px] text-gray-400">{unverified.has(r.client_id) && <span className="mr-1 rounded bg-amber-100 px-1 font-semibold text-amber-800" title="Has not clicked the confirm-email link yet">✉ not confirmed</span>}{r.books_only ? '📒 Signed up' : '🧾 Tax client'} {ago(r.created_at)}{r.heard ? ` · via ${r.heard}` : ''}{r.ref_code ? ` · ref ${r.ref_code}` : ''}</div>
                       </td>
                       <td className="px-2"><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${l.chip}`}>{l.emoji} {planName(cfg, r.tier)}{k === 'trial' ? ' trial' : ''}</span>{r.pending > 0 && <div className="mt-0.5 text-[10px] font-semibold text-amber-700">⏳ {r.pending} unpaid</div>}</td>
                       <td className="px-2 text-xs">{until ? <>{fmtDate(until)}<div className={`text-[10px] ${left <= 3 ? 'font-bold text-red-600' : 'text-gray-400'}`}>{left} day{left === 1 ? '' : 's'} left</div></> : '—'}</td>

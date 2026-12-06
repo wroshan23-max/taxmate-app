@@ -1,6 +1,7 @@
 import { ShieldCheck, Lock, Smartphone, Eye } from 'lucide-react';
 import { TwoFactorCard, PinCard } from '../../components/TwoFactor';
 import EmailPrefsCard from '../../components/EmailPrefsCard';
+import DeleteAccountCard from '../../components/DeleteAccountCard';
 
 const TIPS = [
   [Lock, 'Use a strong password', 'At least 8 characters. Don\'t reuse your email or Facebook password.'],
@@ -31,6 +32,7 @@ export default function ClientSecurity() {
           </div>
         ))}
       </div>
+      <DeleteAccountCard />
     </div>
   );
 }
