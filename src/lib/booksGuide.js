@@ -59,7 +59,7 @@ export const BOOKS_GUIDE = [
         'ලංකාවට යවන මුදල්, අයවැය, ඉතිරිකිරීමේ ඉලක්ක, ප්‍රස්තාර සහ වාර්තා — සියල්ල එක තැනක.',
         'මාර්තු 31 ට වර්ෂය අවසන් වූ පසු **එක බොත්තමකින් TaxMate සමඟ බෙදාගන්න**. ඔබේ ආදායම් බදු ගොනුව (IIT Return) සහ වත්කම් / බැරකම් ප්‍රකාශය TaxMate සකස් කරන්නේ මේ දත්ත වලින්.',
       ],
-      tips: ['දිනකට **මිනිත්තු 2ක්** ප්‍රමාණවත්. දවස අවසානයේ එදා කළ වියදම් ටික ඇතුළත් කරන්න.',
+      tips: ['අලුත්ද? මේ පිටුවේ උඩ **Quick setup** (ගිණුම් + පළමු වියදම) සහ **1-minute tour** ඔබන්න.', 'දිනකට **මිනිත්තු 2ක්** ප්‍රමාණවත්. දවස අවසානයේ එදා කළ වියදම් ටික ඇතුළත් කරන්න.',
         'Books යනු TaxMate හි add-on සේවාවක් (මාසයට Rs. 2,000, හෝ අවුරුද්දට Rs. 21,600 — 10% අඩුවෙන්). පළමු දින 30 නොමිලේ.'] },
     en: { t: '1. What is TaxMate Books?',
       steps: [
@@ -69,7 +69,7 @@ export const BOOKS_GUIDE = [
         'Money sent home, budgets, savings goals, charts and reports — all in one place.',
         'When the year ends on 31 March, **share it with TaxMate in one tap**. TaxMate prepares your income tax return (IIT) and your Statement of Assets & Liabilities from it.',
       ],
-      tips: ['**2 minutes a day** is enough. At the end of the day, add what you spent.',
+      tips: ['New here? Tap **Quick setup** (accounts + first expense) or the **1-minute tour** at the top of this page.', '**2 minutes a day** is enough. At the end of the day, add what you spent.',
         'Books is a TaxMate add-on (Rs. 2,000 a month, or Rs. 21,600 a year — 10% less). The first 30 days are free.'] },
   },
   {

@@ -17,6 +17,7 @@ import InstallAppCard from '../InstallAppCard';
 import VerifyEmailBanner from './VerifyEmailBanner';
 import BooksFamily from './BooksFamily';
 import BooksInvoices from './BooksInvoices';
+import { BooksSetupWizard, BooksTour, WelcomeAgain } from './BooksWelcome';
 import { loadFamily, peopleOf, whoOf } from '../../lib/booksFamily';
 import {
   KINDS, SCOPES, ACCOUNT_KINDS, MONTHS, catOf, balances, summarize, shareSnapshot, yearList, currentYA, yaStart, yaEnd, todayISO,
@@ -64,6 +65,10 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
   const [month, setMonth] = useState('all');
   const [kindF, setKindF] = useState('all');
   const [more, setMore] = useState(false);
+  // V99: first-time setup wizard + screen tour (both can be skipped)
+  const [wizard, setWizard] = useState(false);
+  const [tour, setTour] = useState(false);
+  const tourKey = `tm_books_tour_${memberMode ? 'm' : 'o'}_${clientId}`;
 
   const reload = async () => { try { setDb(await loadBooks(clientId)); } catch (e) { toast.error(e.message); setDb({ accounts: [], entries: [], years: [], settings: {} }); } };
   useEffect(() => { reload(); }, [clientId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -79,6 +84,13 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
     loadRates(curKey.split(','), [yaEnd(ya), todayISO()]).then((r) => { if (!stop) setFx(r); }).catch(() => { if (!stop) setFx({ latest: {}, days: {} }); });
     return () => { stop = true; };
   }, [curKey, ya, db?.missing]); // eslint-disable-line react-hooks/exhaustive-deps
+  // V99: a new owner (no accounts, never set up) gets the setup wizard; a new family member gets the tour
+  useEffect(() => {
+    if (!db || db.missing || admin) return;
+    if (memberMode) { let seen = false; try { seen = localStorage.getItem(tourKey) === '1'; } catch { /* ignore */ } if (!seen) setTimeout(() => setTour(true), 600); return; }
+    if (on && !db.settings?.onboard && !db.accounts.length && !db.entries.length && urlParam('add') !== '1') setWizard(true);
+  }, [!!db, db?.missing, clientId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeTour = () => { setTour(false); try { localStorage.setItem(tourKey, '1'); } catch { /* ignore */ } };
   // ?add=1 (from the daily reminder) opens a new expense
   useEffect(() => {
     if (db && !db.missing && urlParam('add') === '1' && db.accounts.some((a) => !a.archived)) setForm(withDefaults({ kind: 'expense' }));
@@ -194,13 +206,13 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
           <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-white/15"><BookOpen size={22} className="text-gold-400" /></div>
           <div className="min-w-0 flex-1 basis-40"><div className="text-lg font-bold">TaxMate Books</div><div className={`${memberMode ? '' : 'hidden sm:block'} text-xs text-primary-100`}>{memberMode ? `👪 ${member.owner_name}'s family books · ${member.role === 'viewer' ? 'view only' : 'you record your own spending'}` : 'Daily income & expenses — business and personal kept apart · දෛනික ගිණුම්'}</div></div>
           <select value={ya} onChange={(e) => setYa(e.target.value)} className="rounded-lg border-0 bg-white/15 px-2 py-1.5 text-sm font-semibold text-white focus:outline-none [&>option]:text-gray-900">{years.map((y) => <option key={y} value={y}>Y/A {y}</option>)}</select>
-          <select value={cur} onChange={(e) => pickCur(e.target.value)} title={admin ? 'Show totals in (for this visit)' : 'My currency — becomes the default'} aria-label="Currency" className="rounded-lg border-0 bg-white/15 px-2 py-1.5 text-sm font-semibold text-white focus:outline-none [&>option]:text-gray-900">{[...new Set([...db.accounts.map(curOf), 'LKR', cur, ...CURRENCY_CODES])].map((k) => <option key={k} value={k}>{curInfo(k).flag} {k}{k === homeCur ? ' ★' : ''}</option>)}</select>
-          <button type="button" onClick={() => setTab('help')} title="Help · උදව්" aria-label="Help" className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 hover:bg-white/20"><HelpCircle size={16} /></button>
+          <select data-tour="currency" value={cur} onChange={(e) => pickCur(e.target.value)} title={admin ? 'Show totals in (for this visit)' : 'My currency — becomes the default'} aria-label="Currency" className="rounded-lg border-0 bg-white/15 px-2 py-1.5 text-sm font-semibold text-white focus:outline-none [&>option]:text-gray-900">{[...new Set([...db.accounts.map(curOf), 'LKR', cur, ...CURRENCY_CODES])].map((k) => <option key={k} value={k}>{curInfo(k).flag} {k}{k === homeCur ? ' ★' : ''}</option>)}</select>
+          <button data-tour="help" type="button" onClick={() => setTab('help')} title="Help · උදව්" aria-label="Help" className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 hover:bg-white/20"><HelpCircle size={16} /></button>
           {!admin && <BooksPlanChip info={planInfo} onOpen={() => setTab('plan')} />}
           <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${YEAR_STATUS[status].cls}`}>{YEAR_STATUS[status].en}</span>
           <button type="button" onClick={exportXlsx} className="flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/20"><FileSpreadsheet size={13} /> Excel</button>
         </div>
-        <div className="relative mt-3 flex gap-1 rounded-xl bg-white/10 p-1 text-xs font-semibold">
+        <div data-tour="scope" className="relative mt-3 flex gap-1 rounded-xl bg-white/10 p-1 text-xs font-semibold">
           {[['all', 'All'], ['business', '🏪 Business'], ['personal', '🏠 Personal']].map(([k, l]) => <button key={k} type="button" onClick={() => setScope(k)} className={`flex-1 rounded-lg py-1.5 ${scope === k ? 'bg-gold-500 text-primary-900' : 'text-primary-100 hover:bg-white/10'}`}>{l}</button>)}
         </div>
         <div className="relative mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -218,7 +230,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
 
       {/* Quick add */}
       {!locked && (
-        <div className="grid grid-cols-4 gap-2">
+        <div data-tour="quick" className="grid grid-cols-4 gap-2">
           <button type="button" onClick={() => open({ kind: 'income', scope: scope === 'all' ? undefined : scope })} className="flex flex-col items-center gap-0.5 rounded-2xl bg-emerald-600 py-3 text-white shadow-sm hover:bg-emerald-700"><Plus size={20} /><span className="text-xs font-bold">Income</span><span className="text-[10px] opacity-80">ආදායම</span></button>
           <button type="button" onClick={() => open({ kind: 'expense', scope: scope === 'all' ? undefined : scope })} className="flex flex-col items-center gap-0.5 rounded-2xl bg-rose-600 py-3 text-white shadow-sm hover:bg-rose-700"><Minus size={20} /><span className="text-xs font-bold">Expense</span><span className="text-[10px] opacity-80">වියදම</span></button>
           <button type="button" onClick={() => open({ kind: 'transfer' })} className="flex flex-col items-center gap-0.5 rounded-2xl bg-sky-600 py-3 text-white shadow-sm hover:bg-sky-700"><ArrowLeftRight size={20} /><span className="text-xs font-bold">{db.accounts.some((a) => !a.archived && curOf(a) !== 'LKR') ? 'Transfer / home' : 'Transfer'}</span><span className="text-[10px] opacity-80">මාරු</span></button>
@@ -235,7 +247,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
 
       {/* Account balances today */}
       {db.accounts.some((a) => !a.archived) && (
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div data-tour="balances" className="flex gap-2 overflow-x-auto pb-1">
           {db.accounts.filter((a) => !a.archived && (scope === 'all' || a.scope === scope)).map((a) => (
             <button key={a.id} type="button" onClick={() => { setTab('entries'); setQ(a.name); }} className="min-w-[9.5rem] flex-shrink-0 rounded-xl border border-gray-100 bg-white p-2.5 text-left shadow-sm hover:border-primary-200">
               <div className="truncate text-[11px] text-gray-500">{ACCOUNT_KINDS[a.kind]?.emoji} {a.name} · {SCOPES[a.scope].en}</div>
@@ -247,7 +259,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       )}
 
       {/* Tabs */}
-      <div className="tm-glass-tabs flex gap-1 overflow-x-auto rounded-2xl p-1.5" role="tablist" aria-label="TaxMate Books">
+      <div data-tour="tabs" className="tm-glass-tabs flex gap-1 overflow-x-auto rounded-2xl p-1.5" role="tablist" aria-label="TaxMate Books">
         {TABS.map(([k, l, I]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className="tm-glass-tab flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"><I size={14} /> {l}</button>)}
       </div>
 
@@ -291,6 +303,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
 
       {tab === 'home' && <BooksHome db={db} fx={fx} cur={cur} today={tday} locked={locked} admin={admin} onAdd={open} onDue={openDue} onSkipDue={skipDue} onSettings={onSettings} onTab={setTab} />}
       {tab === 'reports' && <BooksReports db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} onSettings={onSettings} clientName={client.full_name} taxView={<Reports S={S} scope={scope} />} />}
+      {tab === 'help' && !admin && <WelcomeAgain onTour={() => { setTab('home'); setTimeout(() => setTour(true), 300); }} onWizard={!memberMode && on ? () => setWizard(true) : null} />}
       {tab === 'help' && <BooksGuide db={db} go={guideGo} locked={locked} />}
       {tab === 'invoices' && !admin && !memberMode && <BooksInvoices clientId={clientId} db={db} settings={st} onSettings={onSettings} onReload={reload} onTab={setTab} />}
       {tab === 'family' && (fam ? <BooksFamily fam={fam} db={db} fx={fx} cur={cur} people={people} settings={st} onSettings={onSettings} onReloadFamily={reloadFam} onTab={setTab} onLeft={onLeftFamily} />
@@ -303,6 +316,11 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       {form && <EntryForm entry={form} accounts={db.accounts} settings={db.settings} onSettings={onSettings} clientId={clientId} role={role} userId={userId} v89={db.v89 !== false}
         locked={!admin && (!on || member?.role === 'viewer' || (memberMode && form.id && form.created_by && form.created_by !== userId) || (form.ya ? (db.years.find((y) => y.ya === form.ya)?.status || 'open') !== 'open' : status !== 'open'))}
         onSaved={saved} onDeleted={(id) => { setDb((d) => ({ ...d, entries: d.entries.filter((x) => x.id !== id) })); setForm(null); toast.success('Deleted'); }} onClose={() => setForm(null)} />}
+      {wizard && <BooksSetupWizard clientId={clientId} client={client} db={db} planInfo={planInfo} settings={st} onSettings={onSettings}
+        onAccounts={(rows) => setDb((d) => ({ ...d, accounts: [...d.accounts.filter((a) => !rows.some((r) => r.id === a.id)), ...rows] }))}
+        onEntry={(row) => { setDb((d) => ({ ...d, entries: [...d.entries.filter((x) => x.id !== row.id), row] })); if (row.ya && row.ya !== ya) setYa(row.ya); if (planInfo?.plan?.entries_month) reloadPlan(); }}
+        onClose={() => { setWizard(false); setTab('home'); }} onTour={() => setTimeout(() => setTour(true), 400)} />}
+      {tour && <BooksTour member={memberMode} onClose={closeTour} />}
       {accForm && <AccountForm acc={accForm} clientId={clientId} hasEntries={!!accForm.id && db.entries.some((e) => e.account_id === accForm.id || e.to_account_id === accForm.id)} v89={db.v89 !== false} onClose={() => setAccForm(null)} onSaved={(row) => { setDb((d) => ({ ...d, accounts: [...d.accounts.filter((a) => a.id !== row.id), row] })); setAccForm(null); toast.success('Account saved'); }}
         onDeleted={(id) => { setDb((d) => ({ ...d, accounts: d.accounts.filter((a) => a.id !== id) })); setAccForm(null); }} />}
     </div>
