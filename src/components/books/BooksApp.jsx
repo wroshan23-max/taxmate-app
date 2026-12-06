@@ -1,11 +1,11 @@
 // V88 — TaxMate Books: the client's daily bookkeeping (client portal and TaxMate admin)
 // V89: Home (streak, insights, budgets, goals, money sent home), reports with charts the client customises,
 //      Plan (budgets, goals, repeating entries, reminders), accounts in any currency.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   BookOpen, Plus, Minus, ArrowLeftRight, MoreHorizontal, Loader2, Search, Wallet, BarChart3, Landmark, Send, Lock, Unlock, CheckCircle2,
-  Paperclip, Pencil, Archive, Download, FileSpreadsheet, Info, AlertTriangle, X, Check, Home, Target, HelpCircle, Users,
+  Paperclip, Pencil, Archive, Download, FileSpreadsheet, Info, AlertTriangle, X, Check, Home, Target, HelpCircle, Users, FileText,
 } from 'lucide-react';
 import EntryForm, { MoneyBox } from './EntryForm';
 import BooksHome from './BooksHome';
@@ -15,6 +15,7 @@ import BooksGuide from './BooksGuide';
 import BooksPlanCard, { BooksPlanChip, useBooksPlan } from './BooksPlanCard';
 import InstallAppCard from '../InstallAppCard';
 import BooksFamily from './BooksFamily';
+import BooksInvoices from './BooksInvoices';
 import { loadFamily, peopleOf, whoOf } from '../../lib/booksFamily';
 import {
   KINDS, SCOPES, ACCOUNT_KINDS, MONTHS, catOf, balances, summarize, shareSnapshot, yearList, currentYA, yaStart, yaEnd, todayISO,
@@ -53,7 +54,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
   const [db, setDb] = useState(null);
   const [ya, setYa] = useState(currentYA());
   const [scope, setScope] = useState('all');
-  const [tab, setTab] = useState(() => (['home', 'entries', 'reports', 'plan', 'family', 'accounts', 'year', 'help'].includes(urlParam('tab')) ? urlParam('tab') : 'home'));
+  const [tab, setTab] = useState(() => (['home', 'entries', 'reports', 'invoices', 'plan', 'family', 'accounts', 'year', 'help'].includes(urlParam('tab')) ? urlParam('tab') : 'home'));
   const [fx, setFx] = useState(null);
   const [curPick, setCurPick] = useState(null);
   const [form, setForm] = useState(null);
@@ -65,6 +66,9 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
 
   const reload = async () => { try { setDb(await loadBooks(clientId)); } catch (e) { toast.error(e.message); setDb({ accounts: [], entries: [], years: [], settings: {} }); } };
   useEffect(() => { reload(); }, [clientId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // V97: payments recorded in Invoices land in Books — refresh when leaving that tab
+  const prevTab = useRef(tab);
+  useEffect(() => { if (prevTab.current === 'invoices' && tab !== 'invoices') reload(); prevTab.current = tab; }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
   // display currency: chosen in Plan (saved) → else a foreign account's currency → LKR
   const cur = curPick || db?.settings?.display_currency || db?.accounts.find((a) => !a.archived && curOf(a) !== 'LKR')?.currency || 'LKR';
   const curKey = db ? [...new Set([...db.accounts.map(curOf), cur])].sort().join(',') : '';
@@ -167,7 +171,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
 
   const TABS = memberMode
     ? [['home', 'Home', Home], ['entries', 'Entries', Wallet], ['reports', 'Reports', BarChart3], ['family', 'Family', Users], ['help', 'Help · උදව්', HelpCircle]]
-    : [['home', 'Home', Home], ['entries', 'Entries', Wallet], ['reports', 'Reports', BarChart3], ['plan', 'Plan', Target], ...(admin ? [] : [['family', 'Family', Users]]), ['accounts', 'Accounts', Landmark], ['year', 'Year end', Send], ['help', 'Help · උදව්', HelpCircle]];
+    : [['home', 'Home', Home], ['entries', 'Entries', Wallet], ['reports', 'Reports', BarChart3], ...(admin ? [] : [['invoices', 'Invoices', FileText]]), ['plan', 'Plan', Target], ...(admin ? [] : [['family', 'Family', Users]]), ['accounts', 'Accounts', Landmark], ['year', 'Year end', Send], ['help', 'Help · උදව්', HelpCircle]];
   // V90: the currency picked at the top becomes the client's default (home) currency — Books opens in it next time
   const homeCur = st.display_currency || null;
   const pickCur = async (c) => {
@@ -286,6 +290,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       {tab === 'home' && <BooksHome db={db} fx={fx} cur={cur} today={tday} locked={locked} admin={admin} onAdd={open} onDue={openDue} onSkipDue={skipDue} onSettings={onSettings} onTab={setTab} />}
       {tab === 'reports' && <BooksReports db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} onSettings={onSettings} clientName={client.full_name} taxView={<Reports S={S} scope={scope} />} />}
       {tab === 'help' && <BooksGuide db={db} go={guideGo} locked={locked} />}
+      {tab === 'invoices' && !admin && !memberMode && <BooksInvoices clientId={clientId} db={db} settings={st} onSettings={onSettings} onReload={reload} onTab={setTab} />}
       {tab === 'family' && (fam ? <BooksFamily fam={fam} db={db} fx={fx} cur={cur} people={people} settings={st} onSettings={onSettings} onReloadFamily={reloadFam} onTab={setTab} onLeft={onLeftFamily} />
         : <div className="card p-6 text-sm text-gray-500">Family members open after the V95 update. · පවුලේ සාමාජිකයන් ඉක්මනින්.</div>)}
       {tab === 'plan' && !admin && <BooksPlanCard info={planInfo} clientId={clientId} onChanged={reloadPlan} />}

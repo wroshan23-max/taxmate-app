@@ -675,8 +675,31 @@ export const BOOKS_GUIDE = [
       tips: ['With the app you get **daily reminders (push)** — switch them on in Plan → Reminders.'] },
   },
   {
+    id: 'invoices', icon: 'FileText', go: ['tab', 'invoices'],
+    si: { t: '28. Invoices සහ customers (Business plan)',
+      steps: [
+        '**Invoices** tab එක ඔබන්න. මුලින්ම **Settings → Company** එකේ ව්‍යාපාරයේ නම, ලිපිනය, logo එක දාන්න.',
+        '**Customers** එකේ පාරිභෝගිකයන් එකතු කරන්න. **Items** එකේ ඔබ විකුණන භාණ්ඩ / සේවා සහ මිල දාන්න.',
+        '**+ New Non-Tax Invoice** ඔබලා customer සහ items තෝරලා **Issue** කරන්න → PDF එක WhatsApp / email කරන්න.',
+        'Customer ගෙව්වම invoice එකේ **Record payment** ඔබන්න. ඒ ගෙවීම Books එකට **auto** යනවා: VAT නැති මුදල **Sales** ලෙසත්, VAT කොටස **VAT payable** ලෙසත්.',
+        '**Payments → Books** කොටසේ cash ගෙවීම් සහ bank ගෙවීම් යන ගිණුම් තෝරන්න. කලින් ගෙවීම් Books එකේ නැත්නම් **Sync to Books** ඔබන්න.',
+        'Supplier ගෙන් ගත්ත bill එකක් **Purchases** එකේ දාලා approve කළාම, **Supplier bills to put in Books** එකේ **Paid → Books** ඔබන්න.',
+      ],
+      tips: ['Business plan එකට invoices, receipts, customers ඇතුළත්. **Tax Invoice (VAT) සහ RAMIS** සඳහා VAT Invoice add-on එක ඕන — TaxMate ගෙන් අහන්න.', 'Payment එකක් void කළොත් ඒකෙන් Books එකට ආපු සටහන් ඉබේම ඉවත් වෙනවා.'] },
+    en: { t: '28. Invoices and customers (Business plan)',
+      steps: [
+        'Open the **Invoices** tab. First, in **Settings → Company**, add your business name, address and logo.',
+        'Add your customers in **Customers**, and what you sell (with prices) in **Items**.',
+        'Tap **+ New Non-Tax Invoice**, pick the customer and items, **Issue** it, then send the PDF on WhatsApp or email.',
+        'When the customer pays, tap **Record payment** on the invoice. It goes into Books **by itself**: the amount without VAT as **Sales**, the VAT part as **VAT payable**.',
+        'In **Payments → Books**, choose the account for cash payments and for bank payments. Older payments not in Books yet? Tap **Sync to Books**.',
+        'Put a supplier bill in **Purchases** and approve it; then tap **Paid → Books** under **Supplier bills to put in Books**.',
+      ],
+      tips: ['The Business plan includes invoices, receipts and customers. **Tax Invoices (VAT) and RAMIS** need the VAT Invoice add-on — ask TaxMate.', 'Void a payment and the entries it made in Books are removed by themselves.'] },
+  },
+  {
     id: 'faq', icon: 'HelpCircle',
-    si: { t: '28. ප්‍රශ්න සහ ගැටලු (FAQ)',
+    si: { t: '29. ප්‍රශ්න සහ ගැටලු (FAQ)',
       steps: [
         '**වැරදි සටහනක් දැම්මා** → Entries → සටහන ඔබන්න → වෙනස් කරන්න හෝ Delete.',
         '**ගිණුමේ ශේෂය minus (−)** → ආදායමක් හෝ මාරුවක් දාලා නැහැ, නැත්නම් opening balance එක වැරදියි (Accounts → ✏️).',
@@ -687,7 +710,7 @@ export const BOOKS_GUIDE = [
         '**Books මෙනුවේ පෙනෙන්නේ නැහැ** → TaxMate ඔබට Books සක්‍රිය කර නැත. My Plan → Add-on services හි ඉල්ලන්න.',
       ],
       tips: ['ඔබේ දත්ත **ඔබට සහ TaxMate ට පමණයි** පෙනෙන්නේ. වෙනත් කිසිම ගනුදෙනුකරුවෙකුට පෙනෙන්නේ නැහැ.'] },
-    en: { t: '28. Questions and problems (FAQ)',
+    en: { t: '29. Questions and problems (FAQ)',
       steps: [
         '**I entered something wrong** → Entries → tap it → edit or Delete.',
         '**An account balance is minus (−)** → an income or transfer is missing, or the opening balance is wrong (Accounts → ✏️).',

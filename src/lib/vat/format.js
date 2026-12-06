@@ -83,6 +83,7 @@ export const SUBSCRIPTION = {
   suspended: { label: 'Suspended', cls: 'bg-red-50 text-red-700 border-red-200' },
   expired: { label: 'Expired', cls: 'bg-red-50 text-red-700 border-red-200' },
   cancelled: { label: 'Cancelled', cls: 'bg-gray-100 text-gray-600 border-gray-200' },
+  books: { label: 'Books Business plan', cls: 'bg-amber-50 text-amber-800 border-amber-200' },   // V97: invoicing through TaxMate Books
 };
 export const METHODS = { cash: 'Cash', bank_transfer: 'Bank transfer', cheque: 'Cheque', card: 'Card', mobile: 'Mobile payment', online: 'Online payment', other: 'Other' };
 export const CREDIT_REASONS = { return: 'Sales return', overcharge: 'Overcharged amount', quantity: 'Incorrect quantity', vat_error: 'Incorrect VAT', cancellation: 'Invoice cancellation / adjustment', discount: 'Discount after sale', other: 'Other' };

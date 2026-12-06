@@ -35,13 +35,14 @@ const NAV = [
   { v: 'subscription', icon: Crown, k: 'nav.subscription' },
   { v: 'guide', icon: BookOpen, k: 'nav.guide', live: true },   // V64.2 — only while the add-on is switched on
 ];
-const LIVE = ['trial', 'active', 'past_due', 'paused', 'suspended'];
+const LIVE = ['trial', 'active', 'past_due', 'paused', 'suspended', 'books'];
 
 /**
  * clientId  the business (tenant)
  * syncUrl   keep the open screen in the address bar (?v=…&doc=…) — client portal / workspace
+ * embedded  V97: inside TaxMate Books → Invoices (no page title; Books has its own header)
  */
-export default function VatApp({ clientId, syncUrl = false }) {
+export default function VatApp({ clientId, syncUrl = false, embedded = false }) {
   const [sp, setSp] = useSearchParams();
   const [local, setLocal] = useState({ v: 'dashboard' });
   const nav = syncUrl ? Object.fromEntries(sp.entries()) : local;
@@ -94,29 +95,9 @@ export default function VatApp({ clientId, syncUrl = false }) {
   if (!ctx) return <Spinner />;
 
   const st = ctx.status;
-  const writable = ['trial', 'active', 'past_due'].includes(st) || ctx.role === 'taxmate';
+  const writable = ['trial', 'active', 'past_due', 'books'].includes(st) || ctx.role === 'taxmate';
+  const viaBooks = st === 'books';   // V97: invoicing through the Books Business plan — non-tax invoices; Tax Invoice + RAMIS need the VAT add-on
   const noAddon = st === 'none' && ctx.role !== 'taxmate' && !data.docs.length;
-
-  const navBtn = (item) => {
-    const active = view === item.v || (view === 'doc' && item.v === 'docs') || (['new', 'edit'].includes(view) && item.v === 'docs');
-    return (
-      <div key={item.v}>
-        <button type="button" onClick={() => go(item.v)}
-          className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${active ? 'bg-primary-50 text-primary-800' : 'text-gray-600 hover:bg-gray-50'}`}>
-          <item.icon size={16} /> {t(item.k)}
-        </button>
-        {active && item.sub && (
-          <div className="ml-7 mt-0.5 space-y-0.5 border-l border-gray-100 pl-2">
-            {item.sub.map(([k, lk]) => {
-              const on = item.v === 'docs' ? (nav.type || 'all') === k : (nav.tab || 'dashboard') === k;
-              return <button key={k} type="button" onClick={() => go(item.v, item.v === 'docs' ? { type: k === 'all' ? null : k } : { tab: k })}
-                className={`block w-full rounded px-2 py-1 text-left text-xs ${on ? 'font-semibold text-primary-700' : 'text-gray-500 hover:text-gray-800'}`}>{t(lk)}</button>;
-            })}
-          </div>
-        )}
-      </div>
-    );
-  };
 
   const guideOn = LIVE.includes(st) || ctx.role === 'taxmate';
   const navItems = NAV.filter((n) => (!n.perm || can(n.perm)) && (!n.live || guideOn));
@@ -139,57 +120,90 @@ export default function VatApp({ clientId, syncUrl = false }) {
   else if (view === 'guide' && guideOn) body = <Guide app={app} />;
   else body = <Dashboard app={app} />;
 
+  const isActive = (item) => view === item.v || (['doc', 'new', 'edit'].includes(view) && item.v === 'docs');
+  const current = navItems.find(isActive);
+  const vatReg = !!data.settings?.vat_registered && !viaBooks;
+  const firstType = vatReg ? 'tax' : 'nontax';
+  const name = data.settings?.trading_name || data.settings?.legal_name || ctx.client_name;
+  const actions = writable && !noAddon && can('create') && (
+    <div className="flex flex-wrap gap-1.5">
+      <button type="button" onClick={() => go('new', { type: firstType })} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold shadow-sm ${embedded ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-white text-emerald-800 hover:bg-emerald-50'}`}><Plus size={15} /> {vatReg ? t('act.new_tax') : t('act.new_nontax')}</button>
+      {vatReg && <button type="button" onClick={() => go('new', { type: 'nontax' })} className={`rounded-xl px-3 py-2 text-sm font-semibold ${embedded ? 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50' : 'bg-white/15 text-white hover:bg-white/25'}`}>{t('act.new_nontax')}</button>}
+    </div>
+  );
+  const badges = (
+    <>
+      <Badge meta={SUBSCRIPTION[st]}>{SUBSCRIPTION[st]?.label}{ctx.addon?.cycle && !['none', 'books'].includes(st) ? ` · ${ctx.addon.cycle}` : ''}{st === 'trial' && ctx.addon?.trial_ends ? ` · until ${dmy(ctx.addon.trial_ends)}` : ''}</Badge>
+      <Badge><ShieldCheck size={11} /> {ROLES[ctx.role] || ctx.role}</Badge>
+    </>
+  );
+
   return (
     <div className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-2 text-xl font-bold text-primary-800 sm:text-2xl"><FileText size={22} /> {t('app.title')}</h1>
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
-            <span className="truncate font-medium text-gray-700">{data.settings?.trading_name || data.settings?.legal_name || ctx.client_name}</span>
-            <Badge meta={SUBSCRIPTION[st]}>{SUBSCRIPTION[st]?.label}{ctx.addon?.cycle && st !== 'none' ? ` · ${ctx.addon.cycle}` : ''}{st === 'trial' && ctx.addon?.trial_ends ? ` · until ${dmy(ctx.addon.trial_ends)}` : ''}</Badge>
-            <Badge><ShieldCheck size={11} /> {ROLES[ctx.role] || ctx.role}</Badge>
+      {/* header — V97: the same modern look as TaxMate Books */}
+      {embedded ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50 via-teal-50 to-cyan-50 p-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white"><FileText size={20} /></span>
+          <div className="min-w-0 flex-1"><div className="font-bold text-emerald-950">Invoices &amp; customers <span className="text-xs font-normal text-emerald-800">· ඉන්වොයිස් සහ පාරිභෝගිකයන්</span></div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-600"><span className="truncate font-medium">{name}</span>{badges}</div></div>
+          {actions}
+        </div>
+      ) : (
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-700 via-teal-700 to-cyan-800 p-4 text-white shadow sm:p-5">
+          <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+          <div className="relative flex flex-wrap items-center gap-3">
+            <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-white/15"><FileText size={22} /></div>
+            <div className="min-w-0 flex-1 basis-48"><h1 className="text-lg font-bold sm:text-xl">{t('app.title')}</h1>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-emerald-50"><span className="truncate font-medium">{name}</span>{badges}</div></div>
+            {actions}
           </div>
         </div>
-        {writable && !noAddon && (can('create') || can('credit_note')) && (
-          <div className="flex flex-wrap gap-1.5">
-            {can('create') && <button type="button" onClick={() => go('new', { type: data.settings?.vat_registered ? 'tax' : 'nontax' })} className="btn-primary px-3 py-1.5 text-sm"><Plus size={15} /> {data.settings?.vat_registered ? t('act.new_tax') : t('act.new_nontax')}</button>}
-            {can('create') && data.settings?.vat_registered && <button type="button" onClick={() => go('new', { type: 'nontax' })} className="btn-secondary border px-3 py-1.5 text-sm">{t('act.new_nontax')}</button>}
-          </div>
-        )}
-      </div>
+      )}
 
+      {viaBooks && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <Crown size={15} /> <span className="min-w-0 flex-1">Invoices, receipts and customers come with your <b>TaxMate Books Business plan</b>. <b>Tax Invoices (VAT)</b> and <b>RAMIS</b> need the VAT Invoice add-on.</span>
+          {can('subscription') && <button type="button" onClick={() => go('subscription')} className="font-semibold underline">VAT add-on</button>}
+        </div>
+      )}
       {!writable && !noAddon && (
         <div className="card border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          <AlertTriangle size={15} className="-mt-0.5 inline" /> The VAT Invoice add-on is <b>{SUBSCRIPTION[st]?.label?.toLowerCase()}</b>. Your invoices, notes and reports stay available to view and download; creating or changing documents needs an active subscription.
+          <AlertTriangle size={15} className="-mt-0.5 inline" /> Invoicing is <b>{SUBSCRIPTION[st]?.label?.toLowerCase()}</b>. Your invoices, notes and reports stay available to view and download; creating or changing documents needs the Books Business plan or the VAT Invoice add-on.
           <button type="button" onClick={() => go('subscription')} className="ml-2 font-semibold underline">Subscription</button>
         </div>
       )}
       {st === 'past_due' && <div className="card border-orange-200 bg-orange-50 p-3 text-sm text-orange-900"><AlertTriangle size={15} className="-mt-0.5 inline" /> Your VAT Invoice subscription payment is overdue. Please pay the TaxMate invoice to avoid suspension.</div>}
       {writable && !noAddon && !ctx.setup_done && view !== 'settings' && can('settings') && (
         <div className="card border-primary-200 bg-primary-50 p-3 text-sm text-primary-900">
-          Start with <b>Settings → Company &amp; VAT</b>: your registered name, TIN, VAT registration and address appear on every tax invoice.
+          Start with <b>Settings → Company &amp; VAT</b>: your business name, address{viaBooks ? '' : ', TIN and VAT registration'} appear on every invoice.
           <button type="button" onClick={() => go('settings')} className="ml-2 font-semibold underline">Open setup</button>
           {guideOn && <button type="button" onClick={() => go('guide')} className="ml-3 inline-flex items-center gap-1 font-semibold underline"><BookOpen size={13} /> {t('nav.guide')}</button>}
         </div>
       )}
 
-      <div className="flex flex-col gap-3 lg:flex-row">
-        {!noAddon && (
-          <>
-            <div className="lg:hidden">
-              <select className="input" value={view === 'doc' || view === 'new' || view === 'edit' ? 'docs' : view} onChange={(e) => go(e.target.value)} aria-label="Section">
-                {navItems.map((n) => <option key={n.v} value={n.v}>{t(n.k)}</option>)}
-              </select>
+      {!noAddon && (
+        <div className="space-y-1.5">
+          <div className="tm-glass-tabs flex gap-1 overflow-x-auto rounded-2xl p-1.5" role="tablist" aria-label="Invoices">
+            {navItems.map((n) => (
+              <button key={n.v} type="button" role="tab" aria-selected={isActive(n)} onClick={() => go(n.v)} className="tm-glass-tab flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold">
+                <n.icon size={14} /> {t(n.k)}
+              </button>
+            ))}
+          </div>
+          {current?.sub && (
+            <div className="flex flex-wrap gap-1 px-1">
+              {current.sub.map(([k, lk]) => {
+                const on = current.v === 'docs' ? (nav.type || 'all') === k : (nav.tab || 'dashboard') === k;
+                return <button key={k} type="button" onClick={() => go(current.v, current.v === 'docs' ? { type: k === 'all' ? null : k } : { tab: k })}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold ${on ? 'bg-emerald-600 text-white' : 'border border-gray-200 bg-white text-gray-600 hover:border-emerald-300'}`}>{t(lk)}</button>;
+              })}
             </div>
-            <nav className="hidden w-52 shrink-0 space-y-0.5 lg:block">
-              <div className="card sticky top-3 p-2">{navItems.map((n) => navBtn(n))}</div>
-            </nav>
-          </>
-        )}
-        <div className="min-w-0 flex-1 space-y-3">
-          {body}
-          <p className="px-1 text-[11px] leading-snug text-gray-400">{t('disclaimer')} TaxMate is not the IRD; an approval in TaxMate is not an IRD approval.</p>
+          )}
         </div>
+      )}
+      <div className="min-w-0 space-y-3">
+        {body}
+        <p className="px-1 text-[11px] leading-snug text-gray-400">{t('disclaimer')} TaxMate is not the IRD; an approval in TaxMate is not an IRD approval.</p>
       </div>
     </div>
   );

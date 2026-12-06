@@ -2,13 +2,13 @@
 import { Fragment, useMemo, useState } from 'react';
 import {
   BookOpen, Printer, Search, CheckCircle2, Circle, ArrowRight, Info, LogIn, Store, Landmark, PlusCircle, MinusCircle, ArrowLeftRight, Globe2, Send,
-  Layers, Receipt, Paperclip, ListChecks, Repeat, Home, BarChart3, Target, PiggyBank, BellRing, FileSpreadsheet, Calculator, CalendarCheck, HelpCircle, Lightbulb, BookMarked, ShieldCheck, Crown, Users, Smartphone,
+  Layers, Receipt, Paperclip, ListChecks, Repeat, Home, BarChart3, Target, PiggyBank, BellRing, FileSpreadsheet, Calculator, CalendarCheck, HelpCircle, Lightbulb, BookMarked, ShieldCheck, Crown, Users, Smartphone, FileText,
 } from 'lucide-react';
 import { BOOKS_GUIDE, BG_UI, BG_QUICK, BG_QUICK_FOREIGN, BG_WORDS } from '../../lib/booksGuide';
 import { openPrintWindow, writePrint } from '../../lib/vat/printDoc';
 import { curOf } from '../../lib/books';
 
-const ICONS = { Info, LogIn, Store, Landmark, PlusCircle, MinusCircle, ArrowLeftRight, Globe2, Send, Layers, Receipt, Paperclip, ListChecks, Repeat, Home, BarChart3, Target, PiggyBank, BellRing, FileSpreadsheet, Calculator, CalendarCheck, HelpCircle, ShieldCheck, Crown, Users, Smartphone };
+const ICONS = { Info, LogIn, Store, Landmark, PlusCircle, MinusCircle, ArrowLeftRight, Globe2, Send, Layers, Receipt, Paperclip, ListChecks, Repeat, Home, BarChart3, Target, PiggyBank, BellRing, FileSpreadsheet, Calculator, CalendarCheck, HelpCircle, ShieldCheck, Crown, Users, Smartphone, FileText };
 const LS = 'tm_books_guide_lang';
 const getLang = () => { try { return localStorage.getItem(LS) === 'en' ? 'en' : 'si'; } catch { return 'si'; } };
 

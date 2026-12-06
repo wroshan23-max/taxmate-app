@@ -107,6 +107,7 @@ export const CATEGORIES = [
   { key: 'personal_loan', kind: 'loan', scope: 'any', en: 'Loan from a person', si: 'පුද්ගලික ණය', emoji: '🙋', al: 'Personal loan' },
   { key: 'pawning', kind: 'loan', scope: 'personal', en: 'Pawning', si: 'උකස්', emoji: '💍', al: 'Pawning' },
   { key: 'other_loan', kind: 'loan', scope: 'any', en: 'Other loan', si: 'වෙනත් ණය', emoji: '📄', al: 'Other' },
+  { key: 'vat_payable', kind: 'loan', scope: 'business', en: 'VAT — collected / paid to the IRD', si: 'VAT — එකතු කළ / IRD ට ගෙවූ', emoji: '🧾', al: 'Other' },   // V97: from Invoices
   // transfers
   { key: 'transfer', kind: 'transfer', scope: 'any', en: 'Between my accounts', si: 'මගේ ගිණුම් අතර', emoji: '🔁' },
   { key: 'remittance', kind: 'transfer', scope: 'any', en: 'Send money home (to Sri Lanka)', si: 'ලංකාවට මුදල් යැවීම', emoji: '🇱🇰', remit: true },

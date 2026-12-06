@@ -30,7 +30,7 @@ export const DEFAULT_BOOKS_PLANS = {
     { key: 'family', name: 'Family', si: 'පවුල', price: 1490, annual: 14900, accounts: 20, entries_month: 0, multi_currency: true, members: 4, active: true,
       tagline: 'The whole family records in one place — you see who spent what', features: ['Everything in Global', 'You + 4 family members', 'Choose which accounts each one sees', 'Monthly limits and big-spend alerts', 'Family savings goals'] },
     { key: 'business', name: 'Business', si: 'ව්‍යාපාරික', price: 2490, annual: 24900, accounts: 50, entries_month: 0, multi_currency: true, active: true,
-      tagline: 'Shop, freelance or small business — kept apart from home money', features: ['Everything in Global', 'Up to 50 accounts', 'Business and personal kept separate', 'Year-end figures ready for your tax return', 'Priority help from TaxMate'] },
+      tagline: 'Your shop or business: invoices, customers and books in one place', features: ['Everything in Global', 'Invoices, receipts and customers', 'Payments go into Books by themselves', 'Up to 50 accounts', 'Business and personal kept separate'] },
   ],
   packs: [1, 3, 12],
 };
