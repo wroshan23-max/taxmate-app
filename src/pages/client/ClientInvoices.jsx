@@ -77,7 +77,7 @@ export default function ClientInvoices() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold text-primary-800">My Invoices</h1>
+        <h1 className="text-2xl font-bold text-primary-800">My Bills</h1>
         {outstanding > 0 && <p className="text-sm text-gray-500">Outstanding: <strong className="text-red-600">{fmtRs(outstanding)}</strong></p>}
       </div>
 

@@ -9,6 +9,7 @@ import {
   LayoutDashboard, Calculator, FileText, Receipt,
   LogOut, Menu, X, User, Bell, Megaphone, Landmark, Percent, Wallet, CalendarDays, Gift, FolderLock, MessageCircle, ShieldCheck,
   Zap, CalendarCheck, Globe, Crown, Hash, Users, Eye, ListTree, UsersRound, Package, Store, BookOpen,
+  ChevronDown, ClipboardList, Coins, Wrench, ShoppingBag, CircleUser,
 } from 'lucide-react';
 import { websiteUrl } from '../lib/firm';
 import NotificationBell from './NotificationBell';
@@ -41,11 +42,22 @@ const nav = [
   { to: '/client/documents', icon: FolderLock, label: 'My Documents', feature: 'documents' },
   { to: '/client/tax-returns', icon: FileText, label: 'Tax Returns' },
   { to: '/client/assets', icon: Landmark, label: 'Assets & Liabilities' },
-  { to: '/client/invoices', icon: Receipt, label: 'Invoices' },
+  { to: '/client/invoices', icon: Receipt, label: 'My Bills' },   // V100: was "Invoices" (TaxMate's bills to the client)
   { to: '/client/updates', icon: Megaphone, label: 'Tax Updates' },
   { to: '/client/profile', icon: User, label: 'My Profile' },
   { to: '/client/security', icon: ShieldCheck, label: 'Security', own: true },
 ];
+
+// V100: the menu in groups — a group opens to show its pages (Dashboard stays on its own)
+const GROUPS = [
+  { key: 'tax', icon: ClipboardList, label: 'My Tax', si: 'මගේ බදු', items: ['/client/tax-returns', '/client/calculations', '/client/assets', '/client/documents', '/client/calendar'] },
+  { key: 'money', icon: Coins, label: 'Money & Records', si: 'මුදල් / ගිණුම්', items: ['/client/books', '/client/income', '/client/business', '/client/vat', '/client/payroll'] },
+  { key: 'tools', icon: Wrench, label: 'Tax Tools', si: 'මෙවලම්', items: ['/client/quick-tax', '/client/tax-calculator', '/client/ird-codes', '/client/activity-codes', '/client/updates'] },
+  { key: 'services', icon: ShoppingBag, label: 'Services & Payments', si: 'සේවා / ගෙවීම්', items: ['/client/invoices', '/client/plan', '/client/packages', '/client/services', '/client/invite'] },
+  { key: 'account', icon: CircleUser, label: 'My Account', si: 'මගේ ගිණුම', items: ['/client/profile', '/client/family', '/client/security'] },
+];
+const GROUP_KEY = 'tm_client_menu_open';
+const isOn = (to, path) => path === to || path.startsWith(`${to}/`);
 
 export default function ClientLayout() {
   const { profile, signOut, viewAs } = useAuth();
@@ -87,6 +99,17 @@ export default function ClientLayout() {
     return () => clearInterval(t);
   }, []);
 
+  // V100: which menu groups are open (remembered on this device); the group of the page you are on is always open
+  const [openGroups, setOpenGroups] = useState(() => { try { return JSON.parse(localStorage.getItem(GROUP_KEY) || '[]'); } catch { return []; } });
+  const toggleGroup = (k) => setOpenGroups((g) => {
+    const next = g.includes(k) ? g.filter((x) => x !== k) : [...g, k];
+    try { localStorage.setItem(GROUP_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  });
+  const [closedHere, setClosedHere] = useState(null);   // the current page's group, closed by hand
+  useEffect(() => { setClosedHere(null); }, [loc.pathname]);
+  const visible = nav.filter(n => (!n.feature || feats[n.feature]) && !(n.own && FAMILY_AS) && (!booksOnly || BOOKS_ONLY_NAV.includes(n.to)));
+
   const handleSignOut = async () => {
     await signOut();
     if (!viewAs) navigate('/login');
@@ -102,25 +125,53 @@ export default function ClientLayout() {
       </div>
 
       <nav className="flex-1 min-h-0 py-3 space-y-0.5 overflow-y-auto overscroll-contain px-2">
-        {nav.filter(n => (!n.feature || feats[n.feature]) && !(n.own && FAMILY_AS) && (!booksOnly || BOOKS_ONLY_NAV.includes(n.to))).map(({ to, icon: Icon, label, end, badge }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            onClick={() => setOpen(false)}
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                isActive
-                  ? 'bg-gold-500 text-primary-900 font-semibold'
-                  : 'text-primary-200 hover:bg-primary-700 hover:text-white'
-              }`
-            }
-          >
-            <Icon size={17} />
-            <span className="flex-1">{label}</span>
-            {badge && unread > 0 && <span className="text-[10px] font-black bg-red-500 text-white rounded-full px-1.5 min-w-[18px] text-center">{unread}</span>}
-          </NavLink>
-        ))}
+        {(() => {
+          const link = ({ to, icon: Icon, label, end, badge }, sub) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              onClick={() => setOpen(false)}
+              className={({ isActive }) =>
+                `flex items-center gap-3 rounded-lg text-sm font-medium transition-all ${sub ? 'pl-9 pr-3 py-2' : 'px-3 py-2.5'} ${
+                  isActive
+                    ? 'bg-gold-500 text-primary-900 font-semibold'
+                    : 'text-primary-200 hover:bg-primary-700 hover:text-white'
+                }`
+              }
+            >
+              <Icon size={sub ? 15 : 17} />
+              <span className="flex-1">{label}</span>
+              {badge && unread > 0 && <span className="text-[10px] font-black bg-red-500 text-white rounded-full px-1.5 min-w-[18px] text-center">{unread}</span>}
+            </NavLink>
+          );
+          // Books-only users: their short menu stays flat
+          if (booksOnly) return visible.map((n) => link(n, false));
+          const inGroup = new Set(GROUPS.flatMap((g) => g.items));
+          const out = visible.filter((n) => !inGroup.has(n.to)).map((n) => link(n, false));
+          for (const g of GROUPS) {
+            const items = g.items.map((to) => visible.find((n) => n.to === to)).filter(Boolean);
+            if (!items.length) continue;
+            if (items.length === 1) { out.push(link(items[0], false)); continue; }
+            const here = items.some((n) => isOn(n.to, loc.pathname));
+            const isOpen = here ? closedHere !== g.key : openGroups.includes(g.key);
+            const G = g.icon;
+            const dot = items.some((n) => n.badge) && unread > 0;
+            out.push(
+              <div key={g.key}>
+                <button type="button" onClick={() => (here ? setClosedHere(isOpen ? g.key : null) : toggleGroup(g.key))} aria-expanded={isOpen} aria-controls={`menu-${g.key}`}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-all ${here && !isOpen ? 'bg-primary-700 text-white' : here ? 'text-white' : 'text-primary-200 hover:bg-primary-700 hover:text-white'}`}>
+                  <G size={17} />
+                  <span className="min-w-0 flex-1 leading-tight">{g.label}<span className="block text-[10px] font-normal text-primary-400">{g.si}</span></span>
+                  {dot && !isOpen && <span className="h-2 w-2 rounded-full bg-red-500" />}
+                  <ChevronDown size={15} className={`flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {isOpen && <div id={`menu-${g.key}`} className="mt-0.5 space-y-0.5 border-l border-primary-600/60 ml-5">{items.map((n) => link(n, true))}</div>}
+              </div>
+            );
+          }
+          return out;
+        })()}
       </nav>
 
       <div className="p-3 border-t border-primary-700">
