@@ -115,7 +115,9 @@ const toBase64 = (blob) => new Promise((resolve, reject) => {
 });
 
 /** Upload one file + register it. Returns the inserted row. */
-export async function uploadDocument({ clientId, file, year, category, title, note, role, userId, onStage }) {
+/** books: true (V103) — a TaxMate Books bill photo: kept in Supabase storage (<client>/books/…), never the firm's OneDrive,
+ *  and private from TaxMate staff unless the client shares it with a year or turns on help access. */
+export async function uploadDocument({ clientId, file, year, category, title, note, role, userId, onStage, books = false }) {
   if (!allowed(file)) throw new Error(`${file.name}: this file type is not allowed (PDF, photo, Excel, Word or CSV only).`);
   onStage?.('compress');
   const f = await compressImage(file);
@@ -126,7 +128,7 @@ export async function uploadDocument({ clientId, file, year, category, title, no
 
   // 1) OneDrive (if connected): get an upload link, send the file straight there, then register it
   onStage?.('upload');
-  const start = await drive('start_upload', { client_id: clientId, year: year || null, category, title: docTitle, note: note || null, file_name: f.name, size: f.size, mime });
+  const start = books ? { provider: 'supabase' } : await drive('start_upload', { client_id: clientId, year: year || null, category, title: docTitle, note: note || null, file_name: f.name, size: f.size, mime });
   if (start.provider === 'onedrive') {
     let item;
     try {
@@ -152,14 +154,17 @@ export async function uploadDocument({ clientId, file, year, category, title, no
 
   // 2) Old storage (Supabase) — used until OneDrive is connected
   if (f.size > MAX_BYTES) throw new Error(`${file.name} is ${fmtBytes(f.size)} — the limit is 10 MB. Please send a smaller copy.`);
-  const path = `${clientId}/${yearFolder(year)}/${rand()}-${safeName(f.name)}`;
+  const path = `${clientId}/${books ? 'books' : yearFolder(year)}/${rand()}-${safeName(f.name)}`;
   onStage?.('upload');
   const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, f, { contentType: mime, upsert: false, cacheControl: '3600' });
   if (upErr) throw new Error(upErr.message?.includes('row-level') ? 'Upload not allowed (storage limit reached or documents switched off).' : upErr.message);
-  const { data, error } = await supabase.from('client_documents').insert({
-    client_id: clientId, year: year || null, category, title: docTitle, path, size: f.size, mime,
-    note: note || null, uploaded_by: userId, uploaded_role: role,
-  }).select().single();
+  const doc = { client_id: clientId, year: year || null, category, title: docTitle, path, size: f.size, mime,
+    note: note || null, uploaded_by: userId, uploaded_role: role, ...(books ? { books_private: true } : {}) };
+  let { data, error } = await supabase.from('client_documents').insert(doc).select().single();
+  if (error && books && /books_private/.test(error.message || '')) {   // before the V103 script
+    delete doc.books_private;
+    ({ data, error } = await supabase.from('client_documents').insert(doc).select().single());
+  }
   if (error) { await supabase.storage.from(BUCKET).remove([path]); throw new Error(error.message.includes('row-level') ? 'Your document space is full (150 MB / 300 files). Please contact TaxMate.' : error.message); }
   return { ...data, saved: file.size - f.size };
 }

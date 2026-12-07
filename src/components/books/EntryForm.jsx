@@ -98,7 +98,7 @@ export default function EntryForm({ entry, accounts, settings, onSettings, clien
     if (!file) return;
     setUp(true);
     try {
-      const doc = await uploadDocument({ clientId, file, year: null, category: f.scope === 'business' ? 'business' : 'other', title: `${cat.en}${f.party ? ` — ${f.party}` : ''} ${f.entry_date}`.slice(0, 150), note: 'TaxMate Books', role, userId });
+      const doc = await uploadDocument({ clientId, file, year: null, category: f.scope === 'business' ? 'business' : 'other', title: `${cat.en}${f.party ? ` — ${f.party}` : ''} ${f.entry_date}`.slice(0, 150), note: 'TaxMate Books', role, userId, books: true });
       set({ doc_id: doc.id, doc_title: doc.title });
       toast.success('Bill attached');
     } catch (e) { toast.error(e.message); }
@@ -221,7 +221,7 @@ export default function EntryForm({ entry, accounts, settings, onSettings, clien
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 rounded-xl bg-gray-50 p-2.5">
-            {f.doc_id ? <span className="flex flex-1 items-center gap-1.5 text-xs text-emerald-800"><FileText size={14} /> {f.doc_title || 'Bill attached'} <span className="text-gray-400">(in Documents)</span></span>
+            {f.doc_id ? <span className="flex flex-1 items-center gap-1.5 text-xs text-emerald-800"><FileText size={14} /> {f.doc_title || 'Bill attached'} <span className="text-gray-400">(private · in My Documents)</span></span>
               : <span className="flex-1 text-xs text-gray-500">Attach the bill / receipt (photo or PDF) — it is saved in Documents.</span>}
             {!locked && (f.doc_id
               ? <button type="button" onClick={() => set({ doc_id: null, doc_title: '' })} className="text-xs text-gray-500 hover:text-red-600">Remove</button>

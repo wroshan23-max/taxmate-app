@@ -64,13 +64,13 @@ const AUDIENCES = {
 const TRUST = [
   [Languages, 'Sinhala & English', 'සිංහලෙන්', 'The whole app and help guide in both languages.'],
   [FileCheck2, 'Made by a tax firm', 'බදු උපදේශන ආයතනයක්', 'Categories that match the Sri Lankan income tax return — reliefs, APIT, business costs.'],
-  [Lock, 'Private & safe', 'රහසිගතයි', 'Only you and the TaxMate team can see your records. We never sell or share them.'],
+  [Lock, 'Private — even from us', 'අපටත් පේන්නේ නැහැ', 'Only you see your records. TaxMate sees only what you send for your tax return. We never sell or share data.'],
   [Download, 'Your data is yours', 'ඔබේ data ඔබටමයි', 'Download a full backup to Excel any time. Delete your account any time.'],
 ];
 const FAQ = [
   ['Is the Free plan really free?', 'Free plan එක ඇත්තටම නොමිලේද?', 'Yes — 1 money account and 50 entries a month, for ever, no card needed. Every new account also gets a free trial of all features first.', 'ඔව් — ගිණුම් 1ක්, මාසයකට සටහන් 50ක්, සදහටම නොමිලේ. Card එකක් අවශ්‍ය නැහැ.'],
   ['How do I pay for a plan?', 'Plan එකට ගෙවන්නේ කොහොමද?', 'In rupees, by card (PayHere), eZ Cash or bank transfer. Pay for 1, 3 or 12 months — nothing renews by itself.', 'Card, eZ Cash හෝ bank transfer වලින් රුපියල් වලින්. ඉබේම renew වෙන්නේ නැහැ.'],
-  ['Is my data safe?', 'මගේ data ආරක්ෂිතද?', 'Your records are seen only by you and the TaxMate team — no other user, and we never sell or share them. Your login can have a PIN or a 6-digit code too.', 'ඔබට සහ TaxMate ට පමණයි පේන්නේ. කිසිවෙකුට විකුණන්නේ හෝ දෙන්නේ නැහැ.'],
+  ['Is my data safe? Can TaxMate see it?', 'මගේ data ආරක්ෂිතද? TaxMate ට පේනවද?', 'Your Books are private — even TaxMate staff cannot open them. When you want your tax return done, Year end → Send to TaxMate sends only what the return needs: totals, monthly figures, year-end balances and the tax items (donations, tax paid…). Need help? You can let TaxMate see your Books for 1–7 days, and stop any time. We never sell or share data.', 'ඔබට පමණයි පේන්නේ. Tax return එකට ඔබ යවන දේ විතරයි TaxMate ට පේන්නේ — ඒකත් return එකට ඕන ටික විතරයි. කිසිවෙකුට විකුණන්නේ හෝ දෙන්නේ නැහැ.'],
   ['Do I need to install anything?', 'මොනවා හරි install කරන්න ඕනද?', 'No. It opens in your browser. On a phone you can add it to your home screen in one tap, like an app.', 'නැහැ. Browser එකේ වැඩ කරනවා. Phone එකේ home screen එකට එක tap එකකින් දාගන්න පුළුවන්.'],
   ['What happens when my plan ends?', 'Plan එක ඉවර වුණාම මොකද වෙන්නේ?', 'You move to the Free plan. Nothing is deleted — renew any time and carry on.', 'Free plan එකට මාරු වෙනවා. කිසිවක් මැකෙන්නේ නැහැ.'],
 ];
@@ -235,7 +235,7 @@ export default function BooksLanding() {
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-r from-primary-800 to-indigo-800 p-4 text-white">
             <FileCheck2 size={28} className="text-gold-400" />
-            <p className="min-w-0 flex-1 text-sm"><b>Tax time made easy.</b> At the end of the year, tap <b>Year end → Send to TaxMate</b>. Your figures go straight to our tax team for your income tax return. · අවුරුද්ද අගට එක tap එකකින් TaxMate එකට යවන්න.</p>
+            <p className="min-w-0 flex-1 text-sm"><b>Tax time made easy.</b> At the end of the year, tap <b>Year end → Send to TaxMate</b>. Only the figures your income tax return needs go to our tax team — the rest stays private. · අවුරුද්ද අගට එක tap එකකින් TaxMate එකට යවන්න.</p>
           </div>
         </div>
       </section>

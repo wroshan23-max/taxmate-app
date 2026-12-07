@@ -519,25 +519,25 @@ export const BOOKS_GUIDE = [
   },
   {
     id: 'yearend', icon: 'Send', go: ['tab', 'year'],
-    si: { t: '21. වර්ෂය අවසානය — TaxMate සමඟ බෙදාගන්න',
+    si: { t: '21. වර්ෂය අවසානය — TaxMate ට යවන්න (tax return)',
       steps: [
         'මාර්තු 31 න් පසු, ඒ වර්ෂයේ සියල්ල ඇතුළත් කළාදැයි බලන්න (ශේෂ බැංකු ප්‍රකාශ සමඟ ගැළපෙනවාද?).',
-        '**Year end** ටැබ් → අවශ්‍ය නම් TaxMate ට සටහනක් → **Share Y/A … with TaxMate**.',
+        '**Year end** ටැබ් → අවශ්‍ය නම් TaxMate ට සටහනක් → **Send Y/A … to TaxMate**. TaxMate ට යන්නේ **return එකට ඕන ටික විතරයි**: category එකතු, මාසික ආදායම, මාර්තු 31 ශේෂ, සහ බදු අයිතම (පරිත්‍යාග, solar, ගෙවූ බදු, අඩු කළ බදු) ඒවායේ bill photos එක්ක. අනිත් සටහන් රහසිගතයි.',
         'ඒ වර්ෂය **lock** වෙනවා (ඔබට වෙනස් කළ නොහැක). TaxMate ට දැනුම්දීමක් යනවා.',
         'TaxMate ඔබේ **Monthly Income sheet**, **IIT Return** සහ **Assets & Liabilities** ප්‍රකාශය මේ දත්ත වලින් සකස් කරනවා. පරීක්ෂා කළාම "**Checked by TaxMate**" ලෙස පෙන්වනවා.',
         'වෙනසක් කරන්න ඕන නම් TaxMate ට කියන්න — ඔවුන් **re-open** කළාම ඔබට නැවත වෙනස් කළ හැක.',
       ],
-      tips: ['මාර්තු 31 ට පෙර බෙදා ගත්තොත්, ඉතිරි මාස වල සටහන් දාන්න TaxMate re-open කළ යුතුයි. ඒ නිසා වර්ෂය අවසන් වූ පසු බෙදාගන්න.',
+      tips: ['ඔබේ Books **රහසිගතයි** — TaxMate staff ට open කරන්න බැහැ. උදව් ඕන නම් Year end → **Let TaxMate see my Books** (දින 1, 3 හෝ 7) — ඉබේම නවතිනවා, නැත්නම් **Stop now**.', 'මාර්තු 31 ට පෙර බෙදා ගත්තොත්, ඉතිරි මාස වල සටහන් දාන්න TaxMate re-open කළ යුතුයි. ඒ නිසා වර්ෂය අවසන් වූ පසු බෙදාගන්න.',
         'අලුත් වර්ෂයේ (අප්‍රේල් 1 සිට) සටහන් සාමාන්‍ය පරිදි දිගටම දාන්න පුළුවන්.'] },
-    en: { t: '21. Year end — share with TaxMate',
+    en: { t: '21. Year end — send to TaxMate (tax return)',
       steps: [
         'After 31 March, check that the year is complete (do balances match your bank statements?).',
-        '**Year end** tab → a note for TaxMate if you want → **Share Y/A … with TaxMate**.',
+        '**Year end** tab → a note for TaxMate if you want → **Send Y/A … to TaxMate**. TaxMate receives **only what the return needs**: category totals, monthly income, balances at 31 March and the tax items (donations, solar, tax paid, tax deducted) with their bill photos. Your other entries stay private.',
         'The year **locks** (you cannot change it). TaxMate is notified.',
         'TaxMate prepares your **Monthly Income sheet**, **IIT Return** and **Assets & Liabilities** from it. When checked, it shows "**Checked by TaxMate**".',
         'Need a change? Tell TaxMate — once they **re-open** it you can edit again.',
       ],
-      tips: ['If you share before 31 March, TaxMate must re-open it for the remaining months. So share after the year ends.',
+      tips: ['Your Books are **private** — TaxMate staff cannot open them. Need help? Year end → **Let TaxMate see my Books** (1, 3 or 7 days) — it stops by itself, or tap **Stop now**.', 'If you share before 31 March, TaxMate must re-open it for the remaining months. So share after the year ends.',
         'You can keep recording the new year (from 1 April) as usual.'] },
   },
   {
@@ -731,7 +731,7 @@ export const BOOKS_GUIDE = [
         '**Books මෙනුවේ පෙනෙන්නේ නැහැ** → TaxMate ඔබට Books සක්‍රිය කර නැත. My Plan → Add-on services හි ඉල්ලන්න.',
         '**Password අමතකයි** → Sign-in page එකේ **Forgot password?** ඔබන්න (29 බලන්න).',
       ],
-      tips: ['ඔබේ දත්ත **ඔබට සහ TaxMate ට පමණයි** පෙනෙන්නේ. වෙනත් කිසිම ගනුදෙනුකරුවෙකුට පෙනෙන්නේ නැහැ.'] },
+      tips: ['ඔබේ Books **ඔබට පමණයි** පේන්නේ — TaxMate ට පේන්නේ Year end → Send to TaxMate කළ විට return එකට ඕන ටික විතරයි. උදව් ඕන නම් Year end → **Let TaxMate see my Books** (දින 1–7).'] },
     en: { t: '30. Questions and problems (FAQ)',
       steps: [
         '**I entered something wrong** → Entries → tap it → edit or Delete.',
@@ -743,6 +743,6 @@ export const BOOKS_GUIDE = [
         '**I cannot see Books in the menu** → TaxMate has not switched it on for you. Ask under My Plan → Add-on services.',
         '**I forgot my password** → tap **Forgot password?** on the sign-in page (see 29).',
       ],
-      tips: ['Your data is seen **only by you and TaxMate**. No other client can see it.'] },
+      tips: ['Your Books are seen **only by you** — TaxMate sees only what the return needs when you tap Year end → Send to TaxMate. Need help? Year end → **Let TaxMate see my Books** (1–7 days).'] },
   },
 ];

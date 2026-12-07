@@ -15,7 +15,7 @@ import PortalAccess from '../../components/PortalAccess';
 import AssetStatementsAdmin from '../../components/AssetStatementsAdmin';
 import IncomeSheetsAdmin from '../../components/IncomeSheetsAdmin';
 import BizAccountsAdmin from '../../components/business/BizAccountsAdmin';
-import BooksApp from '../../components/books/BooksApp';   // V88
+import BooksAdmin from '../../components/books/BooksAdmin';   // V88 Books · V103 private: staff see shared years only
 import { PaymentReceivedModal, PaymentCell } from '../../components/InvoicePayment';   // V93
 import { PORTAL_FEATURES } from './Settings';
 import { invoiceMessage } from '../../lib/share';
@@ -446,7 +446,7 @@ export default function ClientDetail() {
 
       {tab === 'income' && <IncomeSheetsAdmin client={client} />}
       {tab === 'business' && <BizAccountsAdmin client={client} />}
-      {tab === 'books' && <BooksApp clientId={client.id} client={client} role="admin" on userId={user?.id} />}
+      {tab === 'books' && <BooksAdmin client={client} userId={user?.id} />}
 
       {/* Assets & Liabilities Tab */}
       {tab === 'assets' && <AssetStatementsAdmin client={client} />}

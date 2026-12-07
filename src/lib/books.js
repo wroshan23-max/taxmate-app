@@ -229,6 +229,26 @@ export function shareSnapshot(s) {
     rows: s.rows.map((x) => ({ kind: x.kind, scope: x.scope, category: x.category, label: x.cat.en, direction: x.direction, total: x.total, tax: x.tax })), at: new Date().toISOString() };
 }
 
+/** V103: entries the tax return needs one by one — donations, solar, tax paid, income with tax deducted (with the bill photo) */
+export const isTaxItem = (e, custom = []) => !!catOf(e.category, custom).ret || (e.kind === 'income' && num(e.tax_deducted) > 0);
+export function taxItems(ya, entries, custom = []) {
+  return entries.filter((e) => e.ya === ya && isTaxItem(e, custom)).sort((a, b) => a.entry_date.localeCompare(b.entry_date)).slice(0, 400).map((e) => ({
+    id: e.id, date: e.entry_date, kind: e.kind, category: e.category, label: catOf(e.category, custom).en, tax: catOf(e.category, custom).tax || null,
+    amount: Number(e.amount), currency: e.currency || 'LKR', lkr: r2(lkrOf(e)), tax_deducted: num(e.tax_deducted) || 0,
+    party: e.party || null, note: e.description || null, ref_no: e.ref_no || null, doc_id: e.doc_id || null,
+  }));
+}
+/** V103 (Books is private): what TaxMate receives with a shared year — totals, the monthly figures for the
+ *  Monthly Income sheet (simple and detailed business), the A&L lines at 31 March, and the tax items. No other entries. */
+export function shareYearPack(S, db, fx) {
+  const custom = db.settings?.categories || [];
+  const simple = toIncomeSheet(S.ya, db.entries, { bizMode: false, custom });
+  const detail = toIncomeSheet(S.ya, db.entries, { bizMode: true, custom });
+  return { ...shareSnapshot(S), v: 3, sheet: { simple: simple.rows, detail: detail.rows, notes: simple.notes },
+    al: toAssetStatement(S.ya, db.accounts, db.entries, custom, fx), tax_items: taxItems(S.ya, db.entries, custom),
+    no_rate: S.accounts.filter((a) => a.currency !== 'LKR' && !a.rate && a.close).map((a) => a.currency) };
+}
+
 // ─── Into the Monthly Income & Business sheet ────────────
 /**
  * → { rows: { sheetKey: [12 strings] }, keys: [...], notes: [...] } — months Apr..Mar.
@@ -408,3 +428,24 @@ export function remitStats(entries, accounts, from, to) {
   return { list, count: list.length, sent, lkr: r2(lkr), fees: r2(fees), avg };
 }
 export const rs = (n) => `Rs. ${(Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+// ─── V103: Books is private ──────────────────────────────
+const V103 = 'Run the V103 script (Books privacy) in Supabase first.';
+/** the client: let TaxMate see my Books for 1–7 days (0 = stop now) */
+export async function setBooksHelpAccess(days) {
+  const { data, error } = await supabase.rpc('books_help_access', { p_days: days });
+  if (error) throw new Error(/function .* does not exist|schema cache|PGRST202/i.test(`${error.code} ${error.message}`) ? V103 : error.message.replace(/^.*?ERROR:\s*/, ''));
+  return data;
+}
+/** { help_until } or null (before V103 / never switched on) */
+export async function loadBooksAccess(clientId) {
+  const { data, error } = await supabase.from('books_access').select('help_until').eq('client_id', clientId).maybeSingle();
+  if (error) return null;
+  return data && data.help_until && new Date(data.help_until) > new Date() ? data : null;
+}
+/** staff: { help_until, uses_books, years: [books_years rows] } — null before V103 (then Books opens as before) */
+export async function adminBooksView(clientId) {
+  const { data, error } = await supabase.rpc('admin_books_view', { p_client: clientId });
+  if (error) { if (/function .* does not exist|schema cache|PGRST202/i.test(`${error.code} ${error.message}`)) return null; throw new Error(error.message); }
+  return data;
+}

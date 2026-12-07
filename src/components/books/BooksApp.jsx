@@ -20,9 +20,9 @@ import BooksInvoices from './BooksInvoices';
 import { BooksSetupWizard, BooksTour, WelcomeAgain } from './BooksWelcome';
 import { loadFamily, peopleOf, whoOf } from '../../lib/booksFamily';
 import {
-  KINDS, SCOPES, ACCOUNT_KINDS, MONTHS, catOf, balances, summarize, shareSnapshot, yearList, currentYA, yaStart, yaEnd, todayISO,
+  KINDS, SCOPES, ACCOUNT_KINDS, MONTHS, catOf, balances, summarize, yearList, currentYA, yaStart, yaEnd, todayISO,
   loadBooks, saveBookAccount, deleteBookAccount, saveBookSettings, shareYear, adminYear, toIncomeSheet, toAssetStatement, mergeAssetStatement,
-  markImported, YEAR_STATUS, fm, r2, curOf, isRemit,
+  markImported, YEAR_STATUS, fm, r2, curOf, isRemit, shareYearPack, taxItems, setBooksHelpAccess, loadBooksAccess,
 } from '../../lib/books';
 import { loadRates, money, curInfo, CURRENCY_CODES, rateOf, lkrOf, valueIn } from '../../lib/booksFx';
 import { flows, sumV, nextDate, newId } from '../../lib/booksInsights';
@@ -69,6 +69,9 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
   const [wizard, setWizard] = useState(false);
   const [tour, setTour] = useState(false);
   const tourKey = `tm_books_tour_${memberMode ? 'm' : 'o'}_${clientId}`;
+  // V103: "Let TaxMate see my Books" (help access) — the client's own Books only
+  const [access, setAccess] = useState(null);
+  useEffect(() => { if (!admin && !memberMode) loadBooksAccess(clientId).then(setAccess); }, [clientId, admin, memberMode]);
 
   const reload = async () => { try { setDb(await loadBooks(clientId)); } catch (e) { toast.error(e.message); setDb({ accounts: [], entries: [], years: [], settings: {} }); } };
   useEffect(() => { reload(); }, [clientId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -225,6 +228,8 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       {!on && !admin && <div className="flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><AlertTriangle size={16} className="mt-0.5 flex-shrink-0" /><span>TaxMate Books is not active. You can see and download your records; to add new ones choose a plan in <button type="button" onClick={() => setTab('plan')} className="font-bold underline">Books → Plan</button> or ask TaxMate.</span></div>}
       {status !== 'open' && !admin && <div className="flex gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><Lock size={16} className="mt-0.5 flex-shrink-0" /><span>Y/A {ya} is shared with TaxMate{yrow?.shared_at ? ` on ${new Date(yrow.shared_at).toLocaleDateString('en-GB')}` : ''} and locked. Ask TaxMate if something must change.</span></div>}
 
+      {access && !admin && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"><Unlock size={16} className="flex-shrink-0" /><span className="min-w-0 flex-1">TaxMate can see your Books until <b>{new Date(access.help_until).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b>.</span>
+        <button type="button" onClick={async () => { try { await setBooksHelpAccess(0); setAccess(null); toast.success('Stopped — your Books are private again'); } catch (e) { toast.error(e.message); } }} className="rounded-lg bg-white px-3 py-1 text-xs font-bold text-emerald-800 ring-1 ring-emerald-300">Stop now</button></div>}
       {!admin && <VerifyEmailBanner />}
       {!admin && <InstallAppCard title="Get TaxMate Books on your phone" subtitle="Record income and spending in seconds from your home screen · phone එකට app එක දාගන්න" storageKey="tm_install_books" />}
 
@@ -311,7 +316,7 @@ export default function BooksApp({ clientId, client = {}, role = 'client', on = 
       {tab === 'plan' && !admin && <BooksPlanCard info={planInfo} clientId={clientId} onChanged={reloadPlan} />}
       {tab === 'plan' && <BooksPlan db={db} fx={fx} cur={cur} today={tday} locked={!admin && !on} admin={admin} onSettings={onSettings} onDue={openDue} client={client} clientId={clientId} onReload={reload} />}
       {tab === 'accounts' && <Accounts db={db} S={S} today={today} fx={fx} locked={!admin && !on} onEdit={setAccForm} />}
-      {tab === 'year' && <YearEnd db={db} S={S} fx={fx} ya={ya} yrow={yrow} admin={admin} on={on} clientId={clientId} client={client} userId={userId} reload={reload} />}
+      {tab === 'year' && <YearEnd db={db} S={S} fx={fx} ya={ya} yrow={yrow} admin={admin} on={on} clientId={clientId} client={client} userId={userId} reload={reload} access={access} onAccess={setAccess} />}
 
       {form && <EntryForm entry={form} accounts={db.accounts} settings={db.settings} onSettings={onSettings} clientId={clientId} role={role} userId={userId} v89={db.v89 !== false}
         locked={!admin && (!on || member?.role === 'viewer' || (memberMode && form.id && form.created_by && form.created_by !== userId) || (form.ya ? (db.years.find((y) => y.ya === form.ya)?.status || 'open') !== 'open' : status !== 'open'))}
@@ -446,7 +451,7 @@ function AccountForm({ acc, clientId, onClose, onSaved, onDeleted, hasEntries, v
 }
 
 // ─── Year end: share with TaxMate / TaxMate imports ──────
-function YearEnd({ db, S, fx, ya, yrow, admin, on, clientId, client, userId, reload }) {
+function YearEnd({ db, S, fx, ya, yrow, admin, on, clientId, client, userId, reload, access, onAccess }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const status = yrow?.status || 'open';
@@ -454,8 +459,9 @@ function YearEnd({ db, S, fx, ya, yrow, admin, on, clientId, client, userId, rel
   const run = async (fn, ok) => { setBusy(true); try { await fn(); if (ok) toast.success(ok); await reload(); } catch (e) { toast.error(e.message); } setBusy(false); };
   const share = () => {
     if (!S.count) return toast.error(`Nothing recorded for Y/A ${ya}`);
-    if (!window.confirm(`Share Y/A ${ya} with TaxMate?\n\nYour ${S.count} entries for this year will be locked. TaxMate prepares your tax return from them.`)) return;
-    run(() => shareYear(ya, shareSnapshot(S), note), 'Shared with TaxMate ✅ — they will prepare your return');
+    const items = taxItems(ya, db.entries, db.settings?.categories || []);
+    if (!window.confirm(`Send Y/A ${ya} to TaxMate for your tax return?\n\nTaxMate receives: totals by category, monthly figures, account balances at 31 March and ${items.length} tax item${items.length === 1 ? '' : 's'} (donations, solar, tax paid, tax deducted) with their bill photos.\nYour other entries stay private.\n\nYour ${S.count} entries for this year will be locked.`)) return;
+    run(() => shareYear(ya, shareYearPack(S, db, fx), note), 'Sent to TaxMate ✅ — they will prepare your return');
   };
   const importIncome = () => run(async () => {
     let { data: sheet } = await supabase.from('income_sheets').select('*').eq('client_id', clientId).eq('year', ya).maybeSingle();
@@ -498,16 +504,20 @@ function YearEnd({ db, S, fx, ya, yrow, admin, on, clientId, client, userId, rel
         </div>
         {status === 'open' && !admin && (
           <div className="mt-4 space-y-2">
-            <p className="text-sm text-gray-600">When the year has ended (31 March) and everything is recorded, share it with TaxMate. Your entries for Y/A {ya} lock, and TaxMate prepares your tax computation and Statement of Assets &amp; Liabilities from them.</p>
+            <p className="text-sm text-gray-600">When the year has ended (31 March) and everything is recorded, send it to TaxMate for your tax return. Your entries for Y/A {ya} lock.</p>
+            <div className="rounded-xl bg-primary-50 p-3 text-xs text-primary-900"><b className="mb-1 block"><Lock size={12} className="mr-1 inline" />TaxMate receives only what the return needs:</b>
+              totals by category · monthly income figures · account balances at 31 March · the tax items ({taxItems(ya, db.entries, db.settings?.categories || []).length}: donations, solar, tax paid, tax deducted) with their bill photos. <b>Your other entries and bills stay private.</b></div>
             <p className="text-xs text-gray-500">වර්ෂය අවසන් වූ පසු (මාර්තු 31) සියල්ල ඇතුළත් කර TaxMate සමඟ බෙදාගන්න. TaxMate ඔබේ බදු ගණනය කිරීම හා වත්කම් / බැරකම් ප්‍රකාශය සකස් කරයි.</p>
             {!yearOver && <p className="flex items-center gap-1.5 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"><AlertTriangle size={13} /> Y/A {ya} ends on 31 March {parseInt(ya, 10) + 1}. You can share now, but entries for the rest of the year will need TaxMate to re-open it.</p>}
             <textarea className="input text-sm" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything TaxMate should know? (optional)" />
-            <button type="button" disabled={busy || !on || !S.count} onClick={share} className="btn-primary">{busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Share Y/A {ya} with TaxMate</button>
+            <button type="button" disabled={busy || !on || !S.count} onClick={share} className="btn-primary">{busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Send Y/A {ya} to TaxMate</button>
           </div>
         )}
         {status !== 'open' && <p className="mt-3 text-sm text-gray-600">{status === 'shared' ? 'Shared' : 'Checked'}{yrow?.shared_at ? ` on ${new Date(yrow.shared_at).toLocaleDateString('en-GB')}` : ''}.{yrow?.client_note ? <> Client note: <i>“{yrow.client_note}”</i></> : ''}</p>}
         {yrow?.admin_note && <p className="mt-1 text-xs text-gray-500">TaxMate: {yrow.admin_note}</p>}
       </div>
+
+      {!admin && <HelpAccessCard access={access} onAccess={onAccess} />}
 
       {admin && (
         <div className="card p-5">
@@ -525,6 +535,38 @@ function YearEnd({ db, S, fx, ya, yrow, admin, on, clientId, client, userId, rel
             {status !== 'open' && <button type="button" disabled={busy} onClick={() => { const n = window.prompt('Re-open for the client — message to them (optional):', ''); if (n === null) return; run(() => adminYear(clientId, ya, 'open', n), 'Re-opened — the client can change it'); }} className="btn-secondary text-xs"><Unlock size={13} /> Re-open for the client</button>}
           </div>
           <p className="mt-2 text-[11px] text-gray-400">{client.full_name ? `${client.full_name} · ` : ''}Donations, solar panel and tax instalments recorded in Books are shown under Reports &amp; tax → Tax preview — enter them in the IIT Return.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** V103: the client lets TaxMate see their whole Books for a few days (help / fixing something) */
+function HelpAccessCard({ access, onAccess }) {
+  const [days, setDays] = useState(3);
+  const [busy, setBusy] = useState(false);
+  const go = async (d) => {
+    setBusy(true);
+    try { const r = await setBooksHelpAccess(d); onAccess(r?.help_until ? r : null); toast.success(d ? `TaxMate can see your Books for ${d} day${d === 1 ? '' : 's'}` : 'Stopped — your Books are private again'); }
+    catch (e) { toast.error(e.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="card p-5">
+      <div className="flex items-center gap-2">{access ? <Unlock size={17} className="text-emerald-600" /> : <Lock size={17} className="text-primary-700" />}<h3 className="flex-1 font-bold text-primary-900">Let TaxMate see my Books <span className="text-xs font-normal text-gray-500">· උදව් සඳහා</span></h3></div>
+      <p className="mt-1 text-sm text-gray-600">Your Books are <b>private</b> — TaxMate sees only the years you send. Need help or a fix? Open your whole Books to TaxMate for a few days. It switches off by itself, or stop it any time.</p>
+      <p className="text-xs text-gray-500">ඔබේ Books රහසිගතයි. උදව් ඕන නම් දින කිහිපයකට TaxMate ට පෙන්නන්න — ඉබේම නවතිනවා.</p>
+      {access ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+          <span className="flex-1">Open to TaxMate until <b>{new Date(access.help_until).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b></span>
+          <button type="button" disabled={busy} onClick={() => go(0)} className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-300">Stop now</button>
+        </div>
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <select className="input w-auto py-1.5 text-sm" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="How long">
+            {[1, 3, 7].map((d) => <option key={d} value={d}>{d} day{d === 1 ? '' : 's'}</option>)}
+          </select>
+          <button type="button" disabled={busy} onClick={() => go(days)} className="btn-secondary text-sm">{busy ? <Loader2 size={15} className="animate-spin" /> : <Unlock size={15} />} Let TaxMate see my Books</button>
         </div>
       )}
     </div>
