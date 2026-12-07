@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import PageLoader from './PageLoader';
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { logActivity } from '../lib/activity';
 import { useUnreadMessages } from '../lib/messages';
@@ -11,7 +11,8 @@ import { loadPayFlag } from '../lib/share';
 import {
   LayoutDashboard, Users, Calculator, FileText, Receipt,
   Bell, Settings, LogOut, Menu, X, ChevronRight,
-  MessageSquarePlus, Megaphone, Landmark, CalendarDays, MessageCircle, Activity, CreditCard, CalendarCheck, Crown, Hash, ListTree, Wallet, ListChecks, KanbanSquare, BookUser, BookOpen
+  MessageSquarePlus, Megaphone, Landmark, CalendarDays, MessageCircle, Activity, CreditCard, CalendarCheck, Crown, Hash, ListTree, Wallet, ListChecks, KanbanSquare, BookUser, BookOpen,
+  ChevronDown, ClipboardList, Coins, Wrench, Cog,
 } from 'lucide-react';
 
 const nav = [
@@ -39,6 +40,17 @@ const nav = [
   { to: '/admin/settings', icon: Settings, label: 'Settings', owner: true },
 ];
 
+// V101: the menu in groups — a group opens to show its pages (Dashboard and Work Board stay on their own)
+const GROUPS = [
+  { key: 'clients', icon: Users, label: 'Clients & Requests', si: 'ගනුදෙනුකරුවන්', items: ['/admin/clients', '/admin/contacts', '/admin/service-requests', '/admin/requests'] },
+  { key: 'tax', icon: ClipboardList, label: 'Tax Work', si: 'බදු වැඩ', items: ['/admin/tax-returns', '/admin/calculator', '/admin/doc-checklist', '/admin/tax-payments', '/admin/assets'] },
+  { key: 'billing', icon: Coins, label: 'Billing & Sales', si: 'බිල්පත් / ආදායම', items: ['/admin/invoices', '/admin/payments', '/admin/subscriptions', '/admin/books', '/admin/vat'] },
+  { key: 'info', icon: Wrench, label: 'Tax Info & Tools', si: 'බදු තොරතුරු', items: ['/admin/calendar', '/admin/ird-codes', '/admin/activity-codes', '/admin/updates'] },
+  { key: 'admin', icon: Cog, label: 'Admin', si: 'පාලනය', items: ['/admin/activity', '/admin/settings'] },
+];
+const GROUP_KEY = 'tm_admin_menu_open';
+const isOn = (to, path) => path === to || path.startsWith(`${to}/`);
+
 export default function AdminLayout() {
   const { profile, signOut } = useAuth();
   const navigate = useNavigate();
@@ -51,6 +63,18 @@ export default function AdminLayout() {
     const t = setInterval(() => { if (document.visibilityState === 'visible') logActivity('ping', '/admin'); }, 60000);
     return () => clearInterval(t);
   }, []);
+
+  // V101: which menu groups are open (remembered on this device); the group of the page you are on is always open
+  const loc = useLocation();
+  const [openGroups, setOpenGroups] = useState(() => { try { return JSON.parse(localStorage.getItem(GROUP_KEY) || '[]'); } catch { return []; } });
+  const toggleGroup = (k) => setOpenGroups((g) => {
+    const next = g.includes(k) ? g.filter((x) => x !== k) : [...g, k];
+    try { localStorage.setItem(GROUP_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  });
+  const [closedHere, setClosedHere] = useState(null);   // the current page's group, closed by hand
+  useEffect(() => { setClosedHere(null); }, [loc.pathname]);
+  const visible = nav.filter((n) => !n.owner || profile?.staff_level !== 'staff');
 
   const handleSignOut = async () => {
     await signOut();
@@ -69,25 +93,51 @@ export default function AdminLayout() {
 
       {/* Nav */}
       <nav className="flex-1 min-h-0 py-3 space-y-0.5 overflow-y-auto overscroll-contain px-2">
-        {nav.filter((n) => !n.owner || profile?.staff_level !== 'staff').map(({ to, icon: Icon, label, end, badge }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            onClick={() => setOpen(false)}
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                isActive
-                  ? 'bg-gold-500 text-primary-900 font-semibold'
-                  : 'text-primary-200 hover:bg-primary-700 hover:text-white'
-              }`
-            }
-          >
-            <Icon size={17} />
-            <span className="flex-1">{label}</span>
-            {badge && unread > 0 && <span className="text-[10px] font-black bg-red-500 text-white rounded-full px-1.5 min-w-[18px] text-center">{unread}</span>}
-          </NavLink>
-        ))}
+        {(() => {
+          const link = ({ to, icon: Icon, label, end, badge }, sub) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              onClick={() => setOpen(false)}
+              className={({ isActive }) =>
+                `flex items-center gap-3 rounded-lg text-sm font-medium transition-all ${sub ? 'pl-9 pr-3 py-2' : 'px-3 py-2.5'} ${
+                  isActive
+                    ? 'bg-gold-500 text-primary-900 font-semibold'
+                    : 'text-primary-200 hover:bg-primary-700 hover:text-white'
+                }`
+              }
+            >
+              <Icon size={sub ? 15 : 17} />
+              <span className="flex-1">{label}</span>
+              {badge && unread > 0 && <span className="text-[10px] font-black bg-red-500 text-white rounded-full px-1.5 min-w-[18px] text-center">{unread}</span>}
+            </NavLink>
+          );
+          const inGroup = new Set(GROUPS.flatMap((g) => g.items));
+          const out = visible.filter((n) => !inGroup.has(n.to)).map((n) => link(n, false));
+          for (const g of GROUPS) {
+            const items = g.items.map((to) => visible.find((n) => n.to === to)).filter(Boolean);
+            if (!items.length) continue;
+            if (items.length === 1) { out.push(link(items[0], false)); continue; }
+            const here = items.some((n) => isOn(n.to, loc.pathname));
+            const isOpen = here ? closedHere !== g.key : openGroups.includes(g.key);
+            const G = g.icon;
+            const dot = items.some((n) => n.badge) && unread > 0;
+            out.push(
+              <div key={g.key}>
+                <button type="button" onClick={() => (here ? setClosedHere(isOpen ? g.key : null) : toggleGroup(g.key))} aria-expanded={isOpen} aria-controls={`amenu-${g.key}`}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-all ${here && !isOpen ? 'bg-primary-700 text-white' : here ? 'text-white' : 'text-primary-200 hover:bg-primary-700 hover:text-white'}`}>
+                  <G size={17} />
+                  <span className="min-w-0 flex-1 leading-tight">{g.label}<span className="block text-[10px] font-normal text-primary-400">{g.si}</span></span>
+                  {dot && !isOpen && <span className="text-[10px] font-black bg-red-500 text-white rounded-full px-1.5 min-w-[18px] text-center">{unread}</span>}
+                  <ChevronDown size={15} className={`flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {isOpen && <div id={`amenu-${g.key}`} className="mt-0.5 ml-5 space-y-0.5 border-l border-primary-600/60">{items.map((n) => link(n, true))}</div>}
+              </div>
+            );
+          }
+          return out;
+        })()}
       </nav>
 
       {/* User */}
